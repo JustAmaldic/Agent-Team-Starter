@@ -488,7 +488,8 @@ def rolling_flow(task, plan, task_id, folder, branch, implementer, unavailable, 
     is merged when the task worktree is between parts. Returns (ok, reviewer, author, overlapping)
     where overlapping counts parts that ran next to another part. No mid-run checkpoint: a failed
     rolling run keeps its worktrees for diagnosis and a retry starts in wave mode."""
-    other = ats.alternate_agent(implementer, unavailable)
+    other = next((agent for agent in ats.enabled_agents()
+                  if agent != implementer and agent not in unavailable and ats.agent_can_write(agent, conf)), None)
     if implementer in unavailable or other is None:
         ats.record('escalated', 'Both agents are required for rolling DAG execution', task_id, branch=branch)
         return False, None, implementer, 0
@@ -598,12 +599,16 @@ def subtask_flow(task, plan, task_id, folder, branch, implementer, unavailable, 
     waves = ats.plan_waves(plan)
     if waves is None:
         raise RuntimeError('Task plan must contain 2 to 20 non-empty parts (strings, or pairs of strings)')
+    writers = [agent for agent in ats.enabled_agents()
+               if ats.agent_can_write(agent, conf) and agent not in unavailable]
+    if len(writers) == 1 and not (resumed or {}).get('pending'):
+        waves = [[part] for wave in waves for part in wave]
     total = sum(len(w) for w in waves)
     history = []
     attribution = list((resumed or {}).get('attribution', []))
     completed = int((resumed or {}).get('completed', 0))
     reviewer, author, number = None, implementer, 0
-    rolling = (conf.get('dag_rolling', False) and not resumed and isinstance(plan, dict)
+    rolling = (len(writers) > 1 and conf.get('dag_rolling', False) and not resumed and isinstance(plan, dict)
                and plan.get('plan_version') == 2)
     if rolling:
         ok, reviewer, author, rolled = ats.rolling_flow(task, plan, task_id, folder, branch, implementer,
@@ -620,11 +625,15 @@ def subtask_flow(task, plan, task_id, folder, branch, implementer, unavailable, 
             old = next((a for a in reversed(attribution) if a.get('subtask') == number), None)
             if old:
                 reviewer, author = old.get('reviewer'), old.get('implementer')
-                implementer = reviewer or implementer
+                if reviewer and ats.agent_can_write(reviewer, conf):
+                    implementer = reviewer
             continue
         if number < completed:
             raise RuntimeError('Checkpoint splits a parallel wave; refusing unsafe resume')
         other = ats.alternate_agent(implementer, unavailable)
+        if len(wave) > 1:
+            other = next((agent for agent in writers
+                          if agent != implementer and agent not in unavailable), None)
         if implementer in unavailable or other is None:
             ats.record('escalated', 'Both agents are required for subtask handoffs', task_id,
                    subtask=number + 1, branch=branch)
@@ -645,7 +654,9 @@ def subtask_flow(task, plan, task_id, folder, branch, implementer, unavailable, 
             checkpoints.save_checkpoint(ats.DATA, task_id, plan, folder,
                                         ats.execute(['git', 'rev-parse', 'HEAD'], folder).stdout.strip(),
                                         number, attribution)
-            implementer = reviewer or other
+            next_implementer = reviewer or other
+            if ats.agent_can_write(next_implementer, conf):
+                implementer = next_implementer
             continue
 
         # ---- a pair, in parallel: part `first` here, part `second` in a side worktree
@@ -773,7 +784,7 @@ def subtask_flow(task, plan, task_id, folder, branch, implementer, unavailable, 
     if conf.get('integration_review', True) and (pairs or total > 2):
         open_items = findings_ledger.needs_attention(ledger)
         release = ats.release_files(conf) if isinstance(plan, dict) and plan.get('release_owner') else []
-        fixer = ats.alternate_agent(author, unavailable) or author   # the last reviewer knows the combined code
+        fixer = next((agent for agent in writers if agent != author and agent not in unavailable), author)
         if conf.get('integration_fixup', True):
             fixer, _ = ats.integration_fixup(task, plan, task_id, folder, fixer, unavailable, conf, open_items,
                                          release, quiet=quiet)

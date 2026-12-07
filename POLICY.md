@@ -66,6 +66,7 @@ Inspect the actual diff and test results yourself. Do not rely on the implemente
   - a clean merge whose checks pass is done;
   - on a merge conflict or failing checks, the agent that built the second part resolves it and the other agent reviews the resolution (same approval gate);
   - if that is not approved, the task escalates and both worktrees are kept.
+- Per project, `codex_workspace_write` and `claude_workspace_write` can disable workspace writes. An agent with writes disabled can plan and review. If only one agent can write, it implements the parts in order and each part still needs independent review.
 - A part that is not approved stops the task; later parts are not started. Every part passes the same approval gate, and the tests run on the combined code after every part.
 - The pull request lists who implemented and reviewed each part, whether the combined change passed an integration review, and the findings that are still open.
 

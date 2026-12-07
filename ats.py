@@ -440,6 +440,12 @@ def project():
     except json.JSONDecodeError as e:
         raise RuntimeError(f'Invalid {p}: {e}')
 
+def agent_can_write(agent, conf):
+    if agent not in ('codex', 'claude'):
+        return True
+    return conf.get(f'{agent}_workspace_write', True) is True
+
+
 def sync_in():
     """Read-only update of ATS source code; never send local project data."""
     if not (ATS / '.git').exists():
@@ -908,7 +914,12 @@ def invoke_with_fallback(agent, prompt, cwd, unavailable, task_id, purpose, quie
     reasons, resets = {}, []
     usage_meter.set_context(task_id=task_id, purpose=purpose)
     reuse, max_turns, max_context = session_settings()
+    conf = project()
     for candidate in candidates:
+        can_write = agent_can_write(candidate, conf)
+        if not can_write and purpose in IMPLEMENTER_PURPOSES:
+            reasons[candidate] = 'project workspace is read-only for this agent'
+            continue
         key = (task_id, usage_meter.context().get('subtask'), candidate)
         if candidate in unavailable:
             reasons[candidate] = unavailable_reason(unavailable, candidate)
@@ -925,7 +936,7 @@ def invoke_with_fallback(agent, prompt, cwd, unavailable, task_id, purpose, quie
                     print('ATS: checking Codex policy access and sandbox write...', flush=True)
                 codex_preflight_once(cwd, quiet=quiet, task_id=task_id)
             session = None
-            if resume_prompt and reuse and candidate == agent and purpose in ('revision', 'planning'):
+            if resume_prompt and reuse and can_write and candidate == agent and purpose in ('revision', 'planning'):
                 session, why = SESSIONS.usable(key, worktree_tree(cwd), max_turns, max_context)
                 if not session and why != 'no session':
                     record('session_handoff', 'New implementer session with a compact handoff: ' + why,
@@ -1328,9 +1339,10 @@ def structured_output(agent):
             and os.environ.get('ATS_STRUCTURED_OUTPUT', '1') != '0')
 
 
-def agent_cli_command(agent, model=None, structured=False, resume=None):
+def agent_cli_command(agent, model=None, structured=False, resume=None, read_only=False):
     if agent == 'codex':
-        command = codex_exec_command()[:-1]          # without the trailing '-' (prompt on stdin)
+        command = (agent_command('codex', '-a', 'never', 'exec', '--sandbox', 'read-only')
+                   if read_only else codex_exec_command()[:-1])
         if model:
             command += ['--model', model]
         if structured:
@@ -1343,7 +1355,13 @@ def agent_cli_command(agent, model=None, structured=False, resume=None):
         'gemini': lambda: agent_command('gemini', '-p', ''),
         'opencode': lambda: agent_command('opencode', 'run'),
     }
-    command = commands[agent]()
+    if agent == 'claude' and read_only:
+        command = agent_command('claude', '-p', '--safe-mode', '--permission-mode', 'dontAsk',
+                                '--tools', 'Read,Grep,Glob', '--add-dir', str(ATS))
+        for directory in usage_meter.context().get('read_dirs') or ():
+            command.extend(['--add-dir', str(directory)])
+    else:
+        command = commands[agent]()
     if model:
         command.extend(['--model', model])
     if agent == 'claude' and structured:
@@ -1381,7 +1399,11 @@ def invoke(agent, prompt, cwd, quiet=False, backoff=None, purpose='implementatio
     if resume and not structured:
         raise SessionResumeFailed(f'{agent} session resume needs structured output')
     model = selected_agent_model(agent, purpose)
-    command = agent_cli_command(agent, model, structured, resume)
+    can_write = agent_can_write(agent, project())
+    if not can_write and purpose in IMPLEMENTER_PURPOSES:
+        raise RuntimeError(f'{agent}: project workspace is read-only for this agent')
+    command = (agent_cli_command(agent, model, structured, resume) if can_write
+               else agent_cli_command(agent, model, structured, read_only=True))
     if agent == 'opencode':
         command.append(prompt)
     if not executable(agent):
@@ -1403,7 +1425,8 @@ def invoke(agent, prompt, cwd, quiet=False, backoff=None, purpose='implementatio
             if resume:
                 raise SessionResumeFailed(f'{agent} cannot resume sessions')
             structured = False
-            command = agent_cli_command(agent, model)
+            command = (agent_cli_command(agent, model) if can_write
+                       else agent_cli_command(agent, model, read_only=True))
             continue
         if p.returncode and is_transient_rate_limit(out) and attempt < len(delays):
             print(f'ATS: {agent} is rate limited; retrying in {delays[attempt]}s '
@@ -1430,16 +1453,17 @@ def invoke(agent, prompt, cwd, quiet=False, backoff=None, purpose='implementatio
     return out
 
 
-def route(task):
+def route(task, *, for_implementation=True):
     """(agent, scores, reasons): which enabled agent implements this task and why.
 
     Scores come from routing keywords in the task, the approvals of the last 100 review results and,
     with enough samples, the measured results per task category.
     """
     conf=project()
-    scores={name: 0 for name in enabled_agents()}
+    scores = {name: 0 for name in enabled_agents()
+              if not for_implementation or agent_can_write(name, conf)}
     if not scores:
-        raise RuntimeError('No available agents: check the host weekly usage limits.')
+        raise RuntimeError('No available agents: check enabled agents, usage limits and project write access.')
     reasons={name: [] for name in scores}
     keywords={'codex':['test','bug','python','fix'], 'claude':['architecture','design','refactor']}
     keywords.update(conf.get('routing',{}))
@@ -1474,8 +1498,8 @@ def route(task):
     return chosen, scores, reasons
 
 
-def select(task):
-    return route(task)[0]
+def select(task, *, for_implementation=True):
+    return route(task, for_implementation=for_implementation)[0]
 
 NON_GIT_EXCLUDED_NAMES = {
     '.ats', '.git', '.venv', 'venv', 'node_modules', '__pycache__',
