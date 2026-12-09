@@ -54,7 +54,7 @@ def preview_task_plan(task, agent='auto', quiet=True):
     local_mode = repository.returncode != 0
     if not local_mode and Path(repository.stdout.strip()).resolve() != ats.APP.resolve():
         raise RuntimeError('Run ATS from the project repository root')
-    selected = ats.select(task) if agent == 'auto' else agent
+    selected = ats.select(task, for_implementation=False) if agent == 'auto' else agent
     if selected not in ats.enabled_agents():
         raise RuntimeError('Selected planning agent is disabled')
     unavailable = ats.UnavailableAgents()
@@ -273,9 +273,12 @@ def _task_flow(task, agent, push, task_id, quiet=False, parallel='auto', approve
         raise RuntimeError('This project is not a Git repository. Run .ats task without --push; local changes will be exported as a patch.')
     if agent != 'auto' and agent not in ats.enabled_agents():
         raise RuntimeError(f'{agent} is disabled. Use .ats agents --enable {agent}')
+    if agent != 'auto' and not ats.agent_can_write(agent, conf) and not recheck_from:
+        raise RuntimeError(f'{agent}: project workspace is read-only for this agent')
     routing = None
     if agent == 'auto':
-        agent, route_scores, route_reasons = ats.route(task)
+        agent, route_scores, route_reasons = (ats.route(task, for_implementation=False)
+                                             if recheck_from else ats.route(task))
         routing = {'chosen': agent, 'scores': route_scores, 'reasons': route_reasons}
     unavailable=ats.UnavailableAgents()
     branch='ats/'+dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+task_id[:8]

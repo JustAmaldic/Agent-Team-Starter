@@ -61,6 +61,27 @@ class CodexCLITest(unittest.TestCase):
             self.assertNotIn('quoted', ' '.join(seen['command']), agent)
             self.assertLess(len(' '.join(seen['command'])), 1000, agent)   # fixed flags only, never the prompt
 
+    def test_workspace_write_disabled_uses_read_only_cli_for_review(self):
+        for agent, flags in (
+            ('codex', ['--sandbox', 'read-only']),
+            ('claude', ['--tools', 'Read,Grep,Glob']),
+        ):
+            completed = subprocess.CompletedProcess([], 0, 'ok', '')
+            with self.subTest(agent=agent), \
+                 patch.object(ats, 'project', return_value={f'{agent}_workspace_write': False}), \
+                 patch.object(ats, 'executable', return_value=agent), \
+                 patch.object(ats.usage_meter, 'context', return_value={}), \
+                 patch.object(ats, 'stream_command', return_value=completed) as stream:
+                with self.assertRaisesRegex(RuntimeError, 'workspace is read-only'):
+                    ats.invoke(agent, 'Implement', '.', purpose='implementation')
+                stream.assert_not_called()
+                ats.invoke(agent, 'Review', '.', purpose='review')
+                command = stream.call_args.args[0]
+                start = command.index(flags[0])
+                self.assertEqual(command[start:start + len(flags)], flags)
+                self.assertNotIn('--approve-for-me', command)
+                self.assertNotIn('acceptEdits', command)
+
     def test_stream_command_feeds_stdin(self):
         prompt = 'regel 1\nregel 2 met é\n' + 'y' * 100_000
         code = 'import sys; data = sys.stdin.read(); print(len(data), data.splitlines()[1])'
