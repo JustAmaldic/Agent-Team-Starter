@@ -1,0 +1,161 @@
+{
+  "version": "ats.event.v1",
+  "description": "Immutable ATS producer events and host run state vocabulary. Unknown extension fields permitted.",
+  "required": [
+    "timestamp",
+    "task_id",
+    "event_type"
+  ],
+  "event_types": [
+    "assigned",
+    "run_finished",
+    "phase",
+    "implementation",
+    "review_result",
+    "feedback_response",
+    "error",
+    "blocked",
+    "escalated",
+    "usage_exhausted",
+    "sandbox_blocked",
+    "review_skipped",
+    "learning_proposed",
+    "program_started",
+    "program_stopped",
+    "task_split",
+    "planning_warning",
+    "subtask_completed",
+    "subtask_merged",
+    "subtasks_completed",
+    "merge_conflict",
+    "agent_usage",
+    "budget",
+    "budget_exceeded",
+    "pre_review_gate",
+    "gate_repair",
+    "session_handoff",
+    "ownership_drift",
+    "knowledge_selected",
+    "review_same_provider",
+    "wave_timing",
+    "planning_retry",
+    "review_handoff",
+    "ownership_blocked",
+    "integration_review",
+    "test_environment",
+    "rechecked",
+    "severity_raised",
+    "findings_ledger",
+    "findings_fixup",
+    "phase_changed",
+    "base_commit",
+    "usage_paused",
+    "agent_activity",
+    "tests_parallel",
+    "tests_parallel_fallback",
+    "ui_preview",
+    "screen_map_invalid",
+    "test_flaky",
+    "screen_map_stale",
+    "dependency_changes",
+    "agent_routing",
+    "write_scope",
+    "merge_guard",
+    "pr_conflicts_resolved",
+    "resume_rejected",
+    "test_flaky_repeated",
+    "test_fails_on_base",
+    "baseline_check_skipped"
+  ],
+  "run_finished_v1": {
+    "description": "One persisted run_finished event per task_flow invocation, after all work including base update and publishing. Live phase finished is not a completion record. Preflight failures may have no assigned event. A hard process termination cannot guarantee completion storage.",
+    "required": {
+      "approved": "boolean; true exactly when outcome is approved",
+      "duration_seconds": "non-negative number; monotonic wall time for the entire task_flow invocation, rounded to tenths of a second; parallel time is not summed",
+      "review_rounds": "non-negative integer; count of successfully persisted review_result events in this invocation, including parallel parts, integration and base-update reviews; security passes combined into one review_result count once",
+      "outcome": "approved, escalated, blocked, error or interrupted"
+    },
+    "outcomes": [
+      "approved",
+      "escalated",
+      "blocked",
+      "error",
+      "interrupted"
+    ],
+    "performance": "Only assigned plus run_finished events in the same project/task supply a sample. Revisions are max(0, review_rounds - 1); duration_seconds is the run total. Incomplete historical runs remain unsampled."
+  },
+  "phase_stages": [
+    "implementation",
+    "gate",
+    "checks",
+    "review",
+    "revision",
+    "approved",
+    "update",
+    "pr",
+    "pr_created",
+    "patch",
+    "finished",
+    "merge",
+    "parallel",
+    "learning",
+    "planning",
+    "planned",
+    "preview"
+  ],
+  "active_run_stages": [
+    "queued",
+    "starting",
+    "assigned",
+    "implementation",
+    "checks",
+    "review",
+    "revision",
+    "approved",
+    "pr"
+  ],
+  "terminal_run_stages": [
+    "done",
+    "escalated",
+    "blocked",
+    "error",
+    "cancelled",
+    "interrupted"
+  ],
+  "inbox_run_stages": [
+    "escalated",
+    "blocked",
+    "error",
+    "interrupted"
+  ],
+  "severity": [
+    "BLOCKER",
+    "MAJOR",
+    "MINOR",
+    "SUGGESTION"
+  ],
+  "response_statuses": [
+    "fixed",
+    "not_applicable",
+    "deferred"
+  ],
+  "knowledge_statuses": [
+    "proposed",
+    "verified",
+    "approved",
+    "rejected",
+    "superseded"
+  ],
+  "rules": {
+    "producer": "ATS CLI owns event generation, review verdict and approval gate",
+    "consumer": "ATS-app projects validated events into a UI read model; it does not redefine ATS approval",
+    "unknown_events": "preserve unknown event types for forward compatibility; ignore in projections",
+    "knowledge": "agent observations must carry evidence and cannot override policy"
+  },
+  "persisted_required": [
+    "timestamp",
+    "project",
+    "task_id",
+    "event_type"
+  ]
+}
