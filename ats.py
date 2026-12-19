@@ -782,7 +782,26 @@ def claude_print_command():
     for directory in usage_meter.context().get('read_dirs') or ():
         extra += ['--add-dir', str(directory)]   # e.g. the review's screenshots, outside the worktree
     return agent_command('claude', '-p', '--permission-mode', 'acceptEdits', '--add-dir', str(ATS), *extra,
-                         '--allowedTools', *claude_allowed_tools())
+                         *claude_extra_args(), '--allowedTools', *claude_allowed_tools())
+
+
+def claude_extra_args():
+    """Extra arguments from ATS_CLAUDE_EXTRA_ARGS (a JSON list of strings) for implementation runs.
+
+    The host app uses this to add system-prompt files or agents without touching the project. Never
+    applied to the read-only review command. Invalid values are ignored with a warning.
+    """
+    raw = os.environ.get('ATS_CLAUDE_EXTRA_ARGS')
+    if not raw or not raw.strip():
+        return []
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        value = None
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        print('ATS: ignoring ATS_CLAUDE_EXTRA_ARGS: it must be a JSON list of strings', file=sys.stderr)
+        return []
+    return value
 
 
 READ_ONLY_GIT = ('git status', 'git diff', 'git log', 'git show', 'git ls-files', 'git grep')
