@@ -10,8 +10,8 @@
       "handoff-cache/planner": {
         "chars": 6052,
         "tokens": 1513,
-        "cold_ms": 738.0,
-        "warm_ms": 684.4,
+        "cold_ms": 700.8,
+        "warm_ms": 682.6,
         "context_chars": 3812,
         "dup_chars": 537,
         "irrelevant_chars": 662,
@@ -28,8 +28,8 @@
       "handoff-cache/implementer": {
         "chars": 5996,
         "tokens": 1499,
-        "cold_ms": 676.1,
-        "warm_ms": 744.8,
+        "cold_ms": 685.2,
+        "warm_ms": 669.7,
         "context_chars": 3812,
         "dup_chars": 537,
         "irrelevant_chars": 662,
@@ -46,8 +46,8 @@
       "handoff-cache/part_agent": {
         "chars": 6130,
         "tokens": 1533,
-        "cold_ms": 842.0,
-        "warm_ms": 750.8,
+        "cold_ms": 647.6,
+        "warm_ms": 641.7,
         "context_chars": 3812,
         "dup_chars": 537,
         "irrelevant_chars": 662,
@@ -64,8 +64,8 @@
       "handoff-cache/reviewer": {
         "chars": 22445,
         "tokens": 5612,
-        "cold_ms": 568.4,
-        "warm_ms": 563.2,
+        "cold_ms": 415.0,
+        "warm_ms": 398.4,
         "context_chars": 3462,
         "dup_chars": 537,
         "irrelevant_chars": 490,
@@ -82,8 +82,8 @@
       "handoff-cache/integration_reviewer": {
         "chars": 22488,
         "tokens": 5622,
-        "cold_ms": 580.5,
-        "warm_ms": 491.6,
+        "cold_ms": 441.2,
+        "warm_ms": 397.8,
         "context_chars": 3462,
         "dup_chars": 537,
         "irrelevant_chars": 490,
@@ -100,8 +100,8 @@
       "handoff-cache/reviser": {
         "chars": 6362,
         "tokens": 1591,
-        "cold_ms": 377.2,
-        "warm_ms": 387.6,
+        "cold_ms": 320.7,
+        "warm_ms": 331.8,
         "context_chars": 3630,
         "dup_chars": 537,
         "irrelevant_chars": 484,
@@ -111,17 +111,15 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       },
       "decision-rank/planner": {
         "chars": 5919,
         "tokens": 1480,
-        "cold_ms": 780.2,
-        "warm_ms": 781.0,
+        "cold_ms": 628.2,
+        "warm_ms": 668.2,
         "context_chars": 3706,
         "dup_chars": 537,
         "irrelevant_chars": 924,
@@ -138,8 +136,8 @@
       "decision-rank/implementer": {
         "chars": 5863,
         "tokens": 1466,
-        "cold_ms": 800.1,
-        "warm_ms": 837.5,
+        "cold_ms": 667.6,
+        "warm_ms": 683.1,
         "context_chars": 3706,
         "dup_chars": 537,
         "irrelevant_chars": 924,
@@ -156,8 +154,8 @@
       "decision-rank/part_agent": {
         "chars": 5997,
         "tokens": 1500,
-        "cold_ms": 858.4,
-        "warm_ms": 803.1,
+        "cold_ms": 877.6,
+        "warm_ms": 730.0,
         "context_chars": 3706,
         "dup_chars": 537,
         "irrelevant_chars": 924,
@@ -174,8 +172,8 @@
       "decision-rank/reviewer": {
         "chars": 22206,
         "tokens": 5552,
-        "cold_ms": 501.3,
-        "warm_ms": 511.5,
+        "cold_ms": 445.4,
+        "warm_ms": 409.1,
         "context_chars": 3250,
         "dup_chars": 537,
         "irrelevant_chars": 625,
@@ -192,8 +190,8 @@
       "decision-rank/integration_reviewer": {
         "chars": 22249,
         "tokens": 5563,
-        "cold_ms": 477.5,
-        "warm_ms": 436.6,
+        "cold_ms": 402.8,
+        "warm_ms": 400.5,
         "context_chars": 3250,
         "dup_chars": 537,
         "irrelevant_chars": 625,
@@ -210,8 +208,8 @@
       "decision-rank/reviser": {
         "chars": 6129,
         "tokens": 1533,
-        "cold_ms": 375.9,
-        "warm_ms": 330.0,
+        "cold_ms": 327.4,
+        "warm_ms": 337.0,
         "context_chars": 3418,
         "dup_chars": 537,
         "irrelevant_chars": 627,
@@ -221,17 +219,15 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       },
       "part-failures/planner": {
         "chars": 8862,
         "tokens": 2216,
-        "cold_ms": 612.2,
-        "warm_ms": 622.8,
+        "cold_ms": 624.5,
+        "warm_ms": 653.2,
         "context_chars": 6602,
         "dup_chars": 947,
         "irrelevant_chars": 2099,
@@ -250,8 +246,8 @@
       "part-failures/implementer": {
         "chars": 8806,
         "tokens": 2202,
-        "cold_ms": 619.5,
-        "warm_ms": 688.7,
+        "cold_ms": 683.2,
+        "warm_ms": 678.6,
         "context_chars": 6602,
         "dup_chars": 947,
         "irrelevant_chars": 2099,
@@ -270,8 +266,8 @@
       "part-failures/part_agent": {
         "chars": 8940,
         "tokens": 2235,
-        "cold_ms": 787.7,
-        "warm_ms": 681.3,
+        "cold_ms": 674.9,
+        "warm_ms": 707.1,
         "context_chars": 6602,
         "dup_chars": 947,
         "irrelevant_chars": 2099,
@@ -290,8 +286,8 @@
       "part-failures/reviewer": {
         "chars": 22556,
         "tokens": 5639,
-        "cold_ms": 415.1,
-        "warm_ms": 432.8,
+        "cold_ms": 481.0,
+        "warm_ms": 407.6,
         "context_chars": 3598,
         "dup_chars": 537,
         "irrelevant_chars": 625,
@@ -308,8 +304,8 @@
       "part-failures/integration_reviewer": {
         "chars": 22599,
         "tokens": 5650,
-        "cold_ms": 411.4,
-        "warm_ms": 415.7,
+        "cold_ms": 457.7,
+        "warm_ms": 434.1,
         "context_chars": 3598,
         "dup_chars": 537,
         "irrelevant_chars": 625,
@@ -326,8 +322,8 @@
       "part-failures/reviser": {
         "chars": 6458,
         "tokens": 1615,
-        "cold_ms": 324.0,
-        "warm_ms": 366.0,
+        "cold_ms": 337.5,
+        "warm_ms": 322.9,
         "context_chars": 3766,
         "dup_chars": 537,
         "irrelevant_chars": 619,
@@ -337,11 +333,9 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       }
     },
     "per_role": {
@@ -353,8 +347,8 @@
         "superfluous_tokens": 476,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 710.1,
-        "warm_ms": 696.1
+        "cold_ms": 651.2,
+        "warm_ms": 668.0
       },
       "implementer": {
         "tokens": 1722,
@@ -364,8 +358,8 @@
         "superfluous_tokens": 476,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 698.6,
-        "warm_ms": 757.0
+        "cold_ms": 678.7,
+        "warm_ms": 677.1
       },
       "part_agent": {
         "tokens": 1756,
@@ -375,8 +369,8 @@
         "superfluous_tokens": 476,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 829.4,
-        "warm_ms": 745.1
+        "cold_ms": 733.4,
+        "warm_ms": 692.9
       },
       "reviewer": {
         "tokens": 5601,
@@ -386,8 +380,8 @@
         "superfluous_tokens": 279,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 100.0,
-        "cold_ms": 494.9,
-        "warm_ms": 502.5
+        "cold_ms": 447.1,
+        "warm_ms": 405.0
       },
       "integration_reviewer": {
         "tokens": 5612,
@@ -397,8 +391,8 @@
         "superfluous_tokens": 279,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 100.0,
-        "cold_ms": 489.8,
-        "warm_ms": 448.0
+        "cold_ms": 433.9,
+        "warm_ms": 410.8
       },
       "reviser": {
         "tokens": 1580,
@@ -407,9 +401,9 @@
         "irrelevant_pct": 16.0,
         "superfluous_tokens": 278,
         "pinned_recall_pct": 100.0,
-        "relevant_recall_pct": 75.0,
-        "cold_ms": 359.0,
-        "warm_ms": 361.2
+        "relevant_recall_pct": 100.0,
+        "cold_ms": 328.5,
+        "warm_ms": 330.6
       }
     }
   },
@@ -418,8 +412,8 @@
       "handoff-cache/planner": {
         "chars": 5216,
         "tokens": 1304,
-        "cold_ms": 1019.8,
-        "warm_ms": 595.3,
+        "cold_ms": 886.0,
+        "warm_ms": 572.4,
         "context_chars": 3004,
         "dup_chars": 0,
         "irrelevant_chars": 549,
@@ -436,8 +430,8 @@
       "handoff-cache/implementer": {
         "chars": 5084,
         "tokens": 1271,
-        "cold_ms": 951.3,
-        "warm_ms": 607.8,
+        "cold_ms": 936.9,
+        "warm_ms": 571.0,
         "context_chars": 2928,
         "dup_chars": 0,
         "irrelevant_chars": 473,
@@ -454,8 +448,8 @@
       "handoff-cache/part_agent": {
         "chars": 5218,
         "tokens": 1305,
-        "cold_ms": 1013.3,
-        "warm_ms": 613.4,
+        "cold_ms": 879.3,
+        "warm_ms": 600.3,
         "context_chars": 2928,
         "dup_chars": 0,
         "irrelevant_chars": 473,
@@ -472,8 +466,8 @@
       "handoff-cache/reviewer": {
         "chars": 9540,
         "tokens": 2385,
-        "cold_ms": 775.9,
-        "warm_ms": 427.6,
+        "cold_ms": 749.9,
+        "warm_ms": 383.9,
         "context_chars": 2451,
         "dup_chars": 0,
         "irrelevant_chars": 313,
@@ -490,8 +484,8 @@
       "handoff-cache/integration_reviewer": {
         "chars": 9583,
         "tokens": 2396,
-        "cold_ms": 775.5,
-        "warm_ms": 433.0,
+        "cold_ms": 787.7,
+        "warm_ms": 396.8,
         "context_chars": 2451,
         "dup_chars": 0,
         "irrelevant_chars": 313,
@@ -508,8 +502,8 @@
       "handoff-cache/reviser": {
         "chars": 5323,
         "tokens": 1331,
-        "cold_ms": 707.1,
-        "warm_ms": 336.3,
+        "cold_ms": 606.5,
+        "warm_ms": 342.4,
         "context_chars": 2619,
         "dup_chars": 0,
         "irrelevant_chars": 307,
@@ -519,17 +513,15 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       },
       "decision-rank/planner": {
         "chars": 5212,
         "tokens": 1303,
-        "cold_ms": 971.7,
-        "warm_ms": 597.0,
+        "cold_ms": 934.3,
+        "warm_ms": 551.6,
         "context_chars": 3027,
         "dup_chars": 0,
         "irrelevant_chars": 684,
@@ -546,8 +538,8 @@
       "decision-rank/implementer": {
         "chars": 5080,
         "tokens": 1270,
-        "cold_ms": 1085.1,
-        "warm_ms": 629.7,
+        "cold_ms": 884.4,
+        "warm_ms": 536.7,
         "context_chars": 2951,
         "dup_chars": 0,
         "irrelevant_chars": 608,
@@ -564,8 +556,8 @@
       "decision-rank/part_agent": {
         "chars": 5214,
         "tokens": 1304,
-        "cold_ms": 1031.2,
-        "warm_ms": 618.1,
+        "cold_ms": 844.4,
+        "warm_ms": 537.6,
         "context_chars": 2951,
         "dup_chars": 0,
         "irrelevant_chars": 608,
@@ -582,8 +574,8 @@
       "decision-rank/reviewer": {
         "chars": 9301,
         "tokens": 2326,
-        "cold_ms": 748.4,
-        "warm_ms": 428.7,
+        "cold_ms": 738.7,
+        "warm_ms": 415.9,
         "context_chars": 2239,
         "dup_chars": 0,
         "irrelevant_chars": 448,
@@ -600,8 +592,8 @@
       "decision-rank/integration_reviewer": {
         "chars": 9344,
         "tokens": 2336,
-        "cold_ms": 710.3,
-        "warm_ms": 394.7,
+        "cold_ms": 726.8,
+        "warm_ms": 411.4,
         "context_chars": 2239,
         "dup_chars": 0,
         "irrelevant_chars": 448,
@@ -618,8 +610,8 @@
       "decision-rank/reviser": {
         "chars": 5090,
         "tokens": 1273,
-        "cold_ms": 666.5,
-        "warm_ms": 332.5,
+        "cold_ms": 654.7,
+        "warm_ms": 333.4,
         "context_chars": 2407,
         "dup_chars": 0,
         "irrelevant_chars": 450,
@@ -629,17 +621,15 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       },
       "part-failures/planner": {
         "chars": 7485,
         "tokens": 1872,
-        "cold_ms": 917.9,
-        "warm_ms": 607.3,
+        "cold_ms": 927.9,
+        "warm_ms": 573.5,
         "context_chars": 5257,
         "dup_chars": 0,
         "irrelevant_chars": 611,
@@ -658,8 +648,8 @@
       "part-failures/implementer": {
         "chars": 7353,
         "tokens": 1839,
-        "cold_ms": 945.4,
-        "warm_ms": 631.8,
+        "cold_ms": 923.8,
+        "warm_ms": 576.7,
         "context_chars": 5181,
         "dup_chars": 0,
         "irrelevant_chars": 535,
@@ -678,8 +668,8 @@
       "part-failures/part_agent": {
         "chars": 7487,
         "tokens": 1872,
-        "cold_ms": 984.4,
-        "warm_ms": 680.5,
+        "cold_ms": 934.1,
+        "warm_ms": 573.3,
         "context_chars": 5181,
         "dup_chars": 0,
         "irrelevant_chars": 535,
@@ -698,8 +688,8 @@
       "part-failures/reviewer": {
         "chars": 9651,
         "tokens": 2413,
-        "cold_ms": 824.2,
-        "warm_ms": 467.4,
+        "cold_ms": 759.4,
+        "warm_ms": 416.6,
         "context_chars": 2587,
         "dup_chars": 0,
         "irrelevant_chars": 448,
@@ -716,8 +706,8 @@
       "part-failures/integration_reviewer": {
         "chars": 9694,
         "tokens": 2424,
-        "cold_ms": 840.1,
-        "warm_ms": 459.4,
+        "cold_ms": 759.1,
+        "warm_ms": 426.5,
         "context_chars": 2587,
         "dup_chars": 0,
         "irrelevant_chars": 448,
@@ -734,8 +724,8 @@
       "part-failures/reviser": {
         "chars": 5419,
         "tokens": 1355,
-        "cold_ms": 773.7,
-        "warm_ms": 369.5,
+        "cold_ms": 657.9,
+        "warm_ms": 320.7,
         "context_chars": 2755,
         "dup_chars": 0,
         "irrelevant_chars": 442,
@@ -745,11 +735,9 @@
         "pinned_total": 7,
         "pinned_kept": 7,
         "pinned_missing": [],
-        "relevant_total": 4,
+        "relevant_total": 3,
         "relevant_kept": 3,
-        "relevant_missing": [
-          "test_relevant_findings_are_cached"
-        ]
+        "relevant_missing": []
       }
     },
     "per_role": {
@@ -761,8 +749,8 @@
         "superfluous_tokens": 154,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 969.8,
-        "warm_ms": 599.9
+        "cold_ms": 916.1,
+        "warm_ms": 565.8
       },
       "implementer": {
         "tokens": 1460,
@@ -772,8 +760,8 @@
         "superfluous_tokens": 135,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 993.9,
-        "warm_ms": 623.1
+        "cold_ms": 915.0,
+        "warm_ms": 561.5
       },
       "part_agent": {
         "tokens": 1494,
@@ -783,8 +771,8 @@
         "superfluous_tokens": 135,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 95.5,
-        "cold_ms": 1009.6,
-        "warm_ms": 637.3
+        "cold_ms": 885.9,
+        "warm_ms": 570.4
       },
       "reviewer": {
         "tokens": 2375,
@@ -794,8 +782,8 @@
         "superfluous_tokens": 101,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 100.0,
-        "cold_ms": 782.8,
-        "warm_ms": 441.2
+        "cold_ms": 749.3,
+        "warm_ms": 405.5
       },
       "integration_reviewer": {
         "tokens": 2385,
@@ -805,8 +793,8 @@
         "superfluous_tokens": 101,
         "pinned_recall_pct": 100.0,
         "relevant_recall_pct": 100.0,
-        "cold_ms": 775.3,
-        "warm_ms": 429.0
+        "cold_ms": 757.9,
+        "warm_ms": 411.6
       },
       "reviser": {
         "tokens": 1320,
@@ -815,9 +803,9 @@
         "irrelevant_pct": 15.4,
         "superfluous_tokens": 100,
         "pinned_recall_pct": 100.0,
-        "relevant_recall_pct": 75.0,
-        "cold_ms": 715.8,
-        "warm_ms": 346.1
+        "relevant_recall_pct": 100.0,
+        "cold_ms": 639.7,
+        "warm_ms": 332.2
       }
     }
   }

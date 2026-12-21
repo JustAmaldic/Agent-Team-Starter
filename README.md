@@ -225,6 +225,8 @@ Project settings in `.ats-project.json` (all optional):
 | `review_same_provider_fallback` | `false` | allow a new session of the same provider to review when the other agent is unavailable |
 | `context_package` | `true` | repository map and part context in prompts |
 | `knowledge_budget` | `4000` | characters of vetted learnings per task |
+| `context_engine` | `false` | opt-in context engine: per-role, deduplicated, budgeted prompt context with pinned instructions (see `docs/context-engine.md`) |
+| `context_budget` | `5000` | tokens of prompt context per role for the context engine; a number or `{"default": 5000, "reviewer": 8000}`. Pinned content is never cut, even over the budget |
 | `parallel_review_tests` | `true` | run the full test commands at the same time as the review, in a throw-away checkout (needs the pre-review gate); approval still needs every test to pass |
 | `screen_map` | `true` | use `.ats-screens.json` in prompts and reviews (see below) |
 | `flaky_rerun` | `true` | a failing test command is run once more (pytest: only the failed tests); when it then passes it counts as passed and is recorded as unstable (`test_flaky`), so no repair round is spent on it. Skipped when the first run took longer than `flaky_rerun_max_seconds` (300) |

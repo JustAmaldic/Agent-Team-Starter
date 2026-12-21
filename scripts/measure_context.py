@@ -234,7 +234,7 @@ def recall(prompt, spec, role):
         relevant += [('file', p) for p in spec['owned']] + [('def', d) for d in spec['defs']]
         relevant += [('test', t) for t in spec['tests']]
     else:
-        relevant += [('failing test', spec['failing'])] if role in ('reviewer', 'integration_reviewer', 'reviser') else []
+        relevant += [('failing test', spec['failing'])] if role in ('reviewer', 'integration_reviewer') else []
     relevant += [('knowledge', 'K:' + k) for k in spec['knowledge'] if role != 'planner' or True]
     hit = [r for r in relevant if r[1] in prompt]
     return {'pinned_total': len(pinned), 'pinned_kept': len(pinned_hit), 'pinned_missing': [s for s in pinned if s not in prompt],
