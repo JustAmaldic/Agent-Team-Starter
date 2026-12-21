@@ -18,6 +18,7 @@ from ats_modules import dag as dag_planning
 from ats_modules import budget as budgets
 from ats_modules import style_guard
 from ats_modules import context_pack
+from ats_modules import context_engine
 from ats_modules import gate as pre_gate
 from ats_modules import review_scope
 from ats_modules import severity as severity_floor
@@ -283,14 +284,18 @@ def mark_failing_on_base(conf, folder, base, checks, task_id, **context):
     return existing
 
 
-def checks_for_prompt(checks):
-    """Checks as the reviewer sees them: a passing command needs no output (saves tokens every review)."""
+def checks_for_prompt(checks, summarize=False):
+    """Checks as the reviewer sees them: a passing command needs no output (saves tokens every review).
+    With the context engine on, a failing command's long output is summarised (errors, failing tests,
+    last traceback frames) instead of passed on whole."""
     slim = []
     for check in checks or []:
         item = {k: v for k, v in check.items() if k not in ('first_output', 'flaky_recorded', 'flaky_repeat_recorded')}
         if item.get('passed') and not item.get('skipped') and not item.get('flaky'):
             lines = (item.get('output') or '').strip().splitlines()
             item['output'] = lines[-1][:200] if lines else ''
+        elif summarize and isinstance(item.get('output'), str):
+            item['output'] = context_engine.summarize_log(item['output'])
         slim.append(item)
     return slim
 
@@ -443,13 +448,21 @@ def repo_context(folder, conf, task_id=None):
     return text
 
 
-def part_context(folder, conf, part, owned_paths=()):
+def part_context(folder, conf, part, owned_paths=(), role='part_agent'):
     """Layer 2 of the context package: the part's files, their tests and local imports."""
     if not conf.get('context_package', True):
         return ''
     tree = ats.worktree_tree(folder)
     if not tree:
         return ''
+    if context_engine.enabled(conf):   # same switch as shared_prefix; falls back to the layer below
+        try:
+            text = context_engine.integration.part(folder, tree, conf, role, part, owned_paths,
+                                                   ats.state_directory().parent)
+            return (text + '\nThis package is orientation only; read the files yourself and look further '
+                    'when you need to.') if text else ''
+        except Exception:   # noqa: BLE001
+            pass
     try:
         text = context_pack.part_layer(folder, tree, ats.state_directory().parent / 'context-cache', part,
                                        owned_paths, int(conf.get('part_context_chars', context_pack.PART_LIMIT)))
@@ -459,21 +472,26 @@ def part_context(folder, conf, part, owned_paths=()):
             'when you need to.') if text else ''
 
 
-def shared_prefix(folder, conf, task_id=None, style=None):
+def shared_prefix(folder, conf, task_id=None, style=None, role='implementer'):
     """The fixed start of every prompt of a task: policy, style brief, vetted learnings and the
     repository map. It is identical for implementation, revision and review calls of the same task
     (no timestamps, ids or task-specific details), so providers can reuse their prompt cache.
     Everything that changes per call comes after it."""
     run = ats._run_flags.get(task_id, {})
     style = ats.style_context(folder, conf) if style is None else style
-    return (f"Follow {ats.ATS/'POLICY.md'} and {ats.ATS/'AGENTS.md'}; they take precedence over everything below. "
-            "The essentials:\n" + ats.POLICY_ESSENTIALS
-            + "Read those files yourself only when you need a detail that is not summarised here."
-            + test_env.agent_instructions(conf or {}, ats._test_env)
-            + style
-            + ats.task_knowledge(task_id, run.get('task', ''), run.get('paths', ()))
-            + ats.screen_context(folder, conf, task_id)
-            + ats.repo_context(folder, conf, task_id) + '\n\n')
+    policy = (f"Follow {ats.ATS/'POLICY.md'} and {ats.ATS/'AGENTS.md'}; they take precedence over everything below. "
+              "The essentials:\n" + ats.POLICY_ESSENTIALS
+              + "Read those files yourself only when you need a detail that is not summarised here.")
+    environment = test_env.agent_instructions(conf or {}, ats._test_env)
+    knowledge = ats.task_knowledge(task_id, run.get('task', ''), run.get('paths', ()))
+    screen, repo = ats.screen_context(folder, conf, task_id), ats.repo_context(folder, conf, task_id)
+    if context_engine.enabled(conf):   # the single switch; any failure falls back to the text below
+        try:
+            return context_engine.integration.prefix(folder, conf, role, run, (policy, environment, style, knowledge,
+                                                                               screen, repo))
+        except Exception:   # noqa: BLE001 - the engine must never stop a task
+            pass
+    return policy + environment + style + knowledge + screen + repo + '\n\n'
 
 
 POLICY_ESSENTIALS = (
@@ -539,7 +557,7 @@ def previous_findings(history):
 
 
 def review_prompt(task, checks, diff, history, style='', *, prefix=None, gate=None, level='standard',
-                  delta=None, full_stats=None, base=None, notes='', focus=None):
+                  delta=None, full_stats=None, base=None, notes='', focus=None, summarize_logs=False):
     """The reviewer's prompt: fixed prefix, role, then what changes per review.
 
     `delta`: in a delta re-review the changes since the previous review; `diff` is then not sent,
@@ -561,7 +579,7 @@ def review_prompt(task, checks, diff, history, style='', *, prefix=None, gate=No
             + f"\nReview ONLY these application changes for task {task!r} using {ats.ATS/'POLICY.md'}.\n"
             + (notes + '\n' if notes else '')
             + ats.previous_findings(history) + gate_text
-            + 'Checks: ' + json.dumps(ats.checks_for_prompt(checks), ensure_ascii=False) + '\n' + changes)
+            + 'Checks: ' + json.dumps(ats.checks_for_prompt(checks, summarize_logs), ensure_ascii=False) + '\n' + changes)
 
 
 RESPONSES_CONTRACT = (
@@ -884,7 +902,7 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             reasons = ['budget: ' + spent]
             ats.record('budget_exceeded', spent, task_id, **context, implementer=implementer, **budget.snapshot())
             break
-        prefix = ats.shared_prefix(folder, conf, task_id)
+        prefix = ats.shared_prefix(folder, conf, task_id, role='reviewer')
         gate_results = []
         if conf.get('pre_review_gate', True):
             gate_results, implementer, stop = ats.pre_review_gate(
@@ -1032,7 +1050,8 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             {'command': c, 'passed': None, 'status': 'running in parallel with this review'}
             for c in conf.get('test_commands', [])]
         prompt = ats.review_prompt(task, shown_checks, diff, history, prefix=prefix, gate=gate_results, level=level,
-                               delta=delta, full_stats=full_stats, base=base, notes=(earlier_review_notes + '\n' + notes).strip())
+                               delta=delta, full_stats=full_stats, base=base, notes=(earlier_review_notes + '\n' + notes).strip(),
+                               summarize_logs=context_engine.enabled(conf))
         if shots_dir:
             usage_meter.set_context(read_dirs=[str(shots_dir)])
         try:
@@ -1098,7 +1117,8 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             try:
                 _, second = ats.invoke_with_fallback(
                     preferred, ats.review_prompt(task, checks, diff, history, prefix=prefix, gate=gate_results,
-                                             level=level, base=base, notes=notes, focus='security'),
+                                             level=level, base=base, notes=notes, focus='security',
+                                             summarize_logs=context_engine.enabled(conf)),
                     folder, unavailable, task_id, 'review', quiet=quiet, fallback=False)
             except (AgentUsageExhausted, RuntimeError) as exc:
                 second = 'VERDICT: CHANGES_REQUESTED'
