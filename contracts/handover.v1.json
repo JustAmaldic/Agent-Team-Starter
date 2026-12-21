@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ats.handover.v1",
+  "version": "ats.handover.v1",
+  "title": "ATS handover between collaborating agents (DAG parts)",
+  "description": "One handover per finished node. Text is untrusted agent output: bounded, never full source files. The stdlib validator in ats_modules/handover/validate.py reads this file; it supports type, required, properties, additionalProperties, items, enum, const, pattern, format date-time, minLength, maxLength, maxItems, anyOf and local $ref.",
+  "x-max-json-chars": 24000,
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400
+    },
+    "short": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "node_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "paths": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "handover_version",
+    "producer",
+    "task_id",
+    "created_at",
+    "base_commit",
+    "head_commit",
+    "plan_digest",
+    "task_received",
+    "work_done",
+    "files_changed",
+    "decisions",
+    "assumptions",
+    "interfaces",
+    "test_results",
+    "commits",
+    "open_risks",
+    "blockers",
+    "follow_ups"
+  ],
+  "properties": {
+    "handover_version": {
+      "const": "ats.handover.v1"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "agent"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/node_id"
+        },
+        "agent": {
+          "$ref": "#/$defs/short"
+        }
+      }
+    },
+    "task_id": {
+      "$ref": "#/$defs/short"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "base_commit": {
+      "$ref": "#/$defs/sha"
+    },
+    "head_commit": {
+      "$ref": "#/$defs/sha"
+    },
+    "plan_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "node_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "task_received": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "work_done": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "files_changed": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topic",
+          "decision"
+        ],
+        "properties": {
+          "topic": {
+            "$ref": "#/$defs/short"
+          },
+          "decision": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "role"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "version"
+            ]
+          },
+          {
+            "required": [
+              "digest"
+            ]
+          }
+        ],
+        "properties": {
+          "contract": {
+            "$ref": "#/$defs/node_id"
+          },
+          "role": {
+            "enum": [
+              "provided",
+              "required"
+            ]
+          },
+          "version": {
+            "$ref": "#/$defs/short"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,64}$"
+          },
+          "summary": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "test_results": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "command",
+          "status"
+        ],
+        "properties": {
+          "command": {
+            "$ref": "#/$defs/short"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "skipped"
+            ]
+          },
+          "commit": {
+            "$ref": "#/$defs/sha"
+          },
+          "summary": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    },
+    "commits": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/sha"
+      }
+    },
+    "open_risks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/short"
+          },
+          "text": {
+            "$ref": "#/$defs/text"
+          },
+          "paths": {
+            "$ref": "#/$defs/paths"
+          }
+        }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/short"
+          },
+          "text": {
+            "$ref": "#/$defs/text"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "paths": {
+            "$ref": "#/$defs/paths"
+          }
+        }
+      }
+    },
+    "follow_ups": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "$ref": "#/$defs/text"
+          },
+          "for_node": {
+            "$ref": "#/$defs/node_id"
+          },
+          "paths": {
+            "$ref": "#/$defs/paths"
+          }
+        }
+      }
+    }
+  }
+}
