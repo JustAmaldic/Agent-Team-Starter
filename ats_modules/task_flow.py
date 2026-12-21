@@ -442,7 +442,7 @@ def _task_flow(task, agent, push, task_id, quiet=False, parallel='auto', approve
                   "Change only necessary application files and add tests. "
                   "Do not commit, push, merge, deploy, trade, expose secrets or modify .ats; "
                   "ATS commits your work after the review."
-                  + ats.part_context(folder, conf, task)
+                  + ats.part_context(folder, conf, task, role='planner')
                   + plan_learning.self_check_note(ats.plan_history())
                   + '\nAt the end include ONE LINE ATS_LEARNINGS_JSON: '
                   + '[{"kind":"finding","title":"<title>","observation":"<observation>",'

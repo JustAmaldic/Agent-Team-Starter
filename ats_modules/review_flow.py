@@ -18,6 +18,7 @@ from ats_modules import dag as dag_planning
 from ats_modules import budget as budgets
 from ats_modules import style_guard
 from ats_modules import context_pack
+from ats_modules import context_engine
 from ats_modules import gate as pre_gate
 from ats_modules import review_scope
 from ats_modules import severity as severity_floor
@@ -32,7 +33,7 @@ from ats_modules.agent_limits import AgentUsageExhausted
 
 import ats
 
-__all__ = ['retest_after_repair', 'parse_verdict', 'normalize_findings', 'normalize_responses', 'floored', 'evaluate_approval', 'index_tree', 'restore_if_changed', 'SKIPPED_COUNT', 'skipped_tests', 'flaky_retry_command', 'run_checks', 'note_flaky', 'FLAKY_REPEAT', 'flaky_history', 'note_repeated_flaky', 'mark_failing_on_base', 'checks_for_prompt', 'CANNOT_START', 'cannot_start', 'STYLE_FILES', 'STYLE_SKIP', 'STYLE_LIMIT', '_style_cache', '_style_sheets', 'style_context', '_repo_context', '_screen_context', 'screen_context', 'repo_context', 'part_context', 'shared_prefix', 'POLICY_ESSENTIALS', 'REVIEW_ROLE', 'LIGHT_CHECKLIST', 'OUTPUT_CONTRACT', 'SECURITY_FOCUS', 'previous_findings', 'review_prompt', 'RESPONSES_CONTRACT', 'revision_prompt', 'revision_followup', 'handoff_summary', 'tracked_files', 'gate_repair_prompt', 'gate_followup', 'pre_review_gate', 'outside_owned', 'reserved_changes', 'environment_reason', 'snapshot_parent', 'commands_can_start', 'tests_alongside_review', 'settle', 'snapshot_checks', 'PARALLEL_TESTS_NOTE', 'failing_tests_note', 'ui_review', 'preview_check', 'review_loop']
+__all__ = ['retest_after_repair', 'parse_verdict', 'normalize_findings', 'normalize_responses', 'floored', 'evaluate_approval', 'index_tree', 'restore_if_changed', 'SKIPPED_COUNT', 'skipped_tests', 'flaky_retry_command', 'run_checks', 'kept_output', 'note_flaky', 'FLAKY_REPEAT', 'flaky_history', 'note_repeated_flaky', 'mark_failing_on_base', 'checks_for_prompt', 'CANNOT_START', 'cannot_start', 'STYLE_FILES', 'STYLE_SKIP', 'STYLE_LIMIT', '_style_cache', '_style_sheets', 'style_context', '_repo_context', '_screen_context', 'screen_context', 'repo_context', 'part_context', 'shared_prefix', 'POLICY_ESSENTIALS', 'REVIEW_ROLE', 'LIGHT_CHECKLIST', 'OUTPUT_CONTRACT', 'SECURITY_FOCUS', 'previous_findings', 'review_prompt', 'RESPONSES_CONTRACT', 'revision_prompt', 'revision_followup', 'handoff_summary', 'tracked_files', 'gate_repair_prompt', 'gate_followup', 'pre_review_gate', 'outside_owned', 'reserved_changes', 'environment_reason', 'snapshot_parent', 'commands_can_start', 'tests_alongside_review', 'settle', 'snapshot_checks', 'PARALLEL_TESTS_NOTE', 'failing_tests_note', 'ui_review', 'preview_check', 'review_loop']
 
 
 def parse_verdict(review):
@@ -173,7 +174,7 @@ def run_checks(conf, folder):
         outcome = ats.run_check(cmd, folder, timeout=timeout)
         took = time.monotonic() - started
         output = (outcome.stdout or '') + (outcome.stderr or '')
-        check = {'command': cmd, 'passed': outcome.returncode == 0, 'output': output[-1000:],
+        check = {'command': cmd, 'passed': outcome.returncode == 0, 'output': ats.kept_output(output, conf),
                  'seconds': round(took, 1)}   # measurable: the run report adds these up per run
         skipped = ats.skipped_tests(output)
         if skipped:
@@ -186,7 +187,7 @@ def run_checks(conf, folder):
             again = ats.run_check(ats.flaky_retry_command(cmd), folder, timeout=timeout)
             if again.returncode == 0:
                 check.update(passed=True, flaky=True, first_output=output[-600:],
-                             output=((again.stdout or '') + (again.stderr or ''))[-1000:])
+                             output=ats.kept_output((again.stdout or '') + (again.stderr or ''), conf))
         checks.append(check)
     return checks
 
@@ -281,6 +282,14 @@ def mark_failing_on_base(conf, folder, base, checks, task_id, **context):
             ats.record('test_fails_on_base', f"{str(check['command'])[:200]} also fails without this change",
                    task_id, **context, command=str(check['command'])[:300], base=ref)
     return existing
+
+
+def kept_output(output, conf, limit=1000):
+    """The part of a check's output that is kept: the last `limit` characters, or with the context engine
+    on a targeted summary of the whole output (failing tests, errors, last traceback frames) of that size."""
+    if context_engine.enabled(conf):
+        return context_engine.integration.check_output(output, limit)
+    return output[-limit:]
 
 
 def checks_for_prompt(checks):
@@ -443,13 +452,21 @@ def repo_context(folder, conf, task_id=None):
     return text
 
 
-def part_context(folder, conf, part, owned_paths=()):
+def part_context(folder, conf, part, owned_paths=(), role='part_agent'):
     """Layer 2 of the context package: the part's files, their tests and local imports."""
     if not conf.get('context_package', True):
         return ''
     tree = ats.worktree_tree(folder)
     if not tree:
         return ''
+    if context_engine.enabled(conf):   # same switch as shared_prefix; falls back to the layer below
+        try:
+            text = context_engine.integration.part(folder, tree, conf, role, part, owned_paths,
+                                                   ats.state_directory().parent)
+            return (text + '\nThis package is orientation only; read the files yourself and look further '
+                    'when you need to.') if text else ''
+        except Exception:   # noqa: BLE001
+            pass
     try:
         text = context_pack.part_layer(folder, tree, ats.state_directory().parent / 'context-cache', part,
                                        owned_paths, int(conf.get('part_context_chars', context_pack.PART_LIMIT)))
@@ -459,21 +476,27 @@ def part_context(folder, conf, part, owned_paths=()):
             'when you need to.') if text else ''
 
 
-def shared_prefix(folder, conf, task_id=None, style=None):
+def shared_prefix(folder, conf, task_id=None, style=None, role='implementer'):
     """The fixed start of every prompt of a task: policy, style brief, vetted learnings and the
     repository map. It is identical for implementation, revision and review calls of the same task
     (no timestamps, ids or task-specific details), so providers can reuse their prompt cache.
-    Everything that changes per call comes after it."""
+    Everything that changes per call comes after it. The context engine builds it with the one `role` given
+    here (callers leave the default), so it too is identical for every call of the task."""
     run = ats._run_flags.get(task_id, {})
     style = ats.style_context(folder, conf) if style is None else style
-    return (f"Follow {ats.ATS/'POLICY.md'} and {ats.ATS/'AGENTS.md'}; they take precedence over everything below. "
-            "The essentials:\n" + ats.POLICY_ESSENTIALS
-            + "Read those files yourself only when you need a detail that is not summarised here."
-            + test_env.agent_instructions(conf or {}, ats._test_env)
-            + style
-            + ats.task_knowledge(task_id, run.get('task', ''), run.get('paths', ()))
-            + ats.screen_context(folder, conf, task_id)
-            + ats.repo_context(folder, conf, task_id) + '\n\n')
+    policy = (f"Follow {ats.ATS/'POLICY.md'} and {ats.ATS/'AGENTS.md'}; they take precedence over everything below. "
+              "The essentials:\n" + ats.POLICY_ESSENTIALS
+              + "Read those files yourself only when you need a detail that is not summarised here.")
+    environment = test_env.agent_instructions(conf or {}, ats._test_env)
+    knowledge = ats.task_knowledge(task_id, run.get('task', ''), run.get('paths', ()))
+    screen, repo = ats.screen_context(folder, conf, task_id), ats.repo_context(folder, conf, task_id)
+    if context_engine.enabled(conf):   # the single switch; any failure falls back to the text below
+        try:
+            return context_engine.integration.prefix(folder, conf, role, run, (policy, environment, style, knowledge,
+                                                                               screen, repo))
+        except Exception:   # noqa: BLE001 - the engine must never stop a task
+            pass
+    return policy + environment + style + knowledge + screen + repo + '\n\n'
 
 
 POLICY_ESSENTIALS = (
