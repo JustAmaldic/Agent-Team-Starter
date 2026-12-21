@@ -6,7 +6,7 @@ import re
 from ats_modules import knowledge_select
 
 CHARS_PER_TOKEN = 4   # rough, model-independent estimate; good enough to compare sizes and enforce a budget
-_NOISE = re.compile(r'\[K:[^\]]*\]|[^\w\s/.:]', re.UNICODE)
+_NOISE = re.compile(r'\[K:[^\]]*\]|[^\w\s/.:]', re.UNICODE | re.IGNORECASE)
 
 
 def tokens(text: str) -> int:
@@ -18,14 +18,28 @@ def normalize(text: str) -> str:
     return ' '.join(_NOISE.sub(' ', text.lower()).split())
 
 
+_PREFIX = re.compile(r'^\s*(?:- )?(?:\[\w+\]\s*)?')
+_EVIDENCE = re.compile(r'\s*\(evidence:[^)]*\)')
+
+
+def body(text: str) -> str:
+    """The content of a line without its list marker, kind tag ([lesson]), evidence note and K: reference,
+    so the same sentence is recognised whatever the learning that carries it is called."""
+    return _EVIDENCE.sub('', _PREFIX.sub('', text, count=1))
+
+
 def word_set(text: str) -> frozenset:
-    return frozenset(knowledge_select.WORD.findall(normalize(text)))
+    return frozenset(knowledge_select.WORD.findall(normalize(body(text))))
 
 
-def near_duplicate(a: frozenset, b: frozenset, threshold: float = 0.85) -> bool:
+def near_duplicate(a: frozenset, b: frozenset, threshold: float = 0.8) -> bool:
+    """Mostly the same words, or one is (almost) contained in the other (at least 6 words)."""
     if not a or not b:
         return False
-    return len(a & b) / len(a | b) >= threshold
+    common = len(a & b)
+    if common / len(a | b) >= threshold:
+        return True
+    return min(len(a), len(b)) >= 6 and common / min(len(a), len(b)) >= 0.9
 
 
 def topic_words(task: str, paths=()) -> set:

@@ -87,7 +87,7 @@ class _Unit:
 
     def __init__(self, section, index, text, pinned, header):
         self.section, self.index, self.text, self.pinned, self.header = section, index, text, pinned, header
-        self.norm = textutil.normalize(text)
+        self.norm = textutil.normalize(textutil.body(text))
         self.words = textutil.word_set(text)
         self.score = 0
         self.drop = None
@@ -190,7 +190,7 @@ def assemble(role, sections, task='', paths=(), budget=None, existing=None, blob
     for unit in all_units:
         if unit.pinned:
             seen_norm.add(unit.norm)
-            if len(unit.words) >= 5:
+            if len(unit.words) >= 4:
                 seen_sets.append(unit.words)
     order = {kind: i for i, kind in enumerate(profile.order)}
     ranked = sorted(sections, key=lambda s: (not s.pinned, order.get(s.kind, len(order))))
@@ -209,7 +209,7 @@ def assemble(role, sections, task='', paths=(), budget=None, existing=None, blob
                 stats[unit.drop] += 1
                 continue
             seen_norm.add(unit.norm)
-            if len(unit.words) >= 5:
+            if len(unit.words) >= 4:
                 seen_sets.append(unit.words)
     # 2. list lines: show only the items that touch the task.
     for section in sections:
@@ -279,6 +279,21 @@ def assemble(role, sections, task='', paths=(), budget=None, existing=None, blob
     if cache is not None:
         _store(Path(cache), key, text, report)
     return Result(text, report)
+
+
+def store_text(cache: Path, path: Path, text: str):
+    """Atomic write of a cache file (parallel agents read either nothing or the whole file)."""
+    import os
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(f'.{os.getpid()}.tmp')
+        temporary.write_text(text, encoding='utf-8')
+        os.replace(temporary, path)
+        files = sorted(cache.glob('engine-*'), key=lambda p: p.stat().st_mtime)
+        for old in files[:-CACHE_KEEP]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _store(cache: Path, key: str, text: str, report: dict):

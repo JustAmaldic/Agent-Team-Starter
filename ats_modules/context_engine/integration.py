@@ -5,6 +5,8 @@ the prompts are exactly what they were before. Any failure in the engine falls b
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from pathlib import Path
 
@@ -23,12 +25,44 @@ def cache_dir(state_parent: Path) -> Path:
     return Path(state_parent) / 'context-cache'
 
 
+_ENTRIES = {}
+
+
+def tree_entries(folder, tree):
+    """{path: blob id}; memoised per tree hash (a tree hash names its content, so it never goes stale)."""
+    key = (str(folder), tree)
+    if key not in _ENTRIES:
+        if len(_ENTRIES) > 8:
+            _ENTRIES.clear()
+        _ENTRIES[key] = context_pack.tree_entries(folder, tree)
+    return _ENTRIES[key]
+
+
+_TASK_TREE = {}
+
+
+def reset():
+    _TASK_TREE.clear()
+    _ENTRIES.clear()
+
+
+def _task_tree(folder, run, worktree_tree):
+    """The tree used to judge staleness: taken once per task, like the repository map and the learnings
+    (the prefix is meant to stay identical for every prompt of a task); `git write-tree` is slow on Windows."""
+    key = (str(folder), run.get('task', ''))
+    if key not in _TASK_TREE:
+        if len(_TASK_TREE) > 8:
+            _TASK_TREE.clear()
+        _TASK_TREE[key] = worktree_tree(folder)
+    return _TASK_TREE[key]
+
+
 def prefix(folder, conf, role, run, pieces):
     """Called by review_flow.shared_prefix with (policy, test_env, style, knowledge, screen, repo).
     `run` is the task's run flags (task text and files); returns the thinned prefix incl. the closing blank line."""
     import ats
-    tree = ats.worktree_tree(folder)
-    entries = context_pack.tree_entries(folder, tree) if tree else {}
+    tree = _task_tree(folder, run, ats.worktree_tree)
+    entries = tree_entries(folder, tree) if tree else {}
     result = build_prefix(role, *pieces, task=run.get('task', ''), paths=tuple(run.get('paths', ())), conf=conf,
                           existing=set(entries), blobs={p: b for p, b in entries.items()
                                                         if p in ''.join(pieces)},
@@ -55,14 +89,25 @@ def build_prefix(role, policy, test_env, style, knowledge, screen, repo, *, task
 
 
 def build_part(role, folder, tree, part_name, owned, conf, state_parent, task=''):
-    """Part layer by the engine: outlines with path:line, belonging tests, local imports; cached by content."""
+    """Part layer by the engine: outlines with path:line, belonging tests, local imports. The finished
+    text is cached under the tree hash (it names the content of every file), so it is reused while valid."""
     profile = profiles.profile(role)
-    entries = context_pack.tree_entries(folder, tree)
+    cache = cache_dir(state_parent)
+    budget = profiles.budget_tokens(conf, role)
+    key = hashlib.sha256(json.dumps([engine.CACHE_VERSION, 'part', role, tree, part_name, list(owned), task,
+                                     budget]).encode('utf-8')).hexdigest()[:24]
+    path = cache / f'engine-part-{key}.txt'
+    try:
+        return path.read_text(encoding='utf-8')
+    except OSError:
+        pass
+    entries = tree_entries(folder, tree)
     text = files.part_section(folder, tree, owned, task, part_name, profile.max_part_files, entries)
-    if not text:
-        return ''
-    sections = [engine.Section('part', text, 'part')]
-    result = engine.assemble(role, sections, task=task or part_name, paths=tuple(owned), existing=set(entries),
-                             blobs={p: b for p, b in entries.items() if p in text},
-                             cache=cache_dir(state_parent), conf=conf)
-    return '\n' + result.text if result.text.strip() else ''
+    out = ''
+    if text:
+        sections = [engine.Section('part', text, 'part')]
+        result = engine.assemble(role, sections, task=task or part_name, paths=tuple(owned), existing=set(entries),
+                                 blobs={p: b for p, b in entries.items() if p in text}, conf=conf)
+        out = '\n' + result.text if result.text.strip() else ''
+    engine.store_text(cache, path, out)
+    return out

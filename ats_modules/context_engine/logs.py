@@ -47,9 +47,10 @@ def summarize(text: str, max_chars: int = 3000, first_errors: int = 5, tail_fram
             if end < len(lines):
                 keep[end] = lines[end].rstrip()
             keep[number] = line.rstrip()
-    for number in range(max(0, len(lines) - 3), len(lines)):   # the tail is usually the verdict
+    for number in range(len(lines) - 1, -1, -1):   # the last line is usually the verdict
         if lines[number].strip():
             keep.setdefault(number, lines[number].rstrip())
+            break
     order = sorted(keep)
     out, last = [], -1
     for number in order:
