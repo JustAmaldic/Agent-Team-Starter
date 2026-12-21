@@ -11,10 +11,11 @@ from .metrics import (aggregate_completeness, completeness, estimate_tokens, inf
                       token_usage)
 from .schema import VERSION, HandoverError, digest
 from .select import relevant_items, select
-from .staleness import find_contradictions, git_is_ancestor, stale_reasons
+from .staleness import (contract_registry, find_contradictions, git_is_ancestor, owner_mismatches,
+                        stale_reasons)
 from .validate import check, upgrade, validate
 
 __all__ = ["VERSION", "HandoverError", "digest", "build", "untrusted_note", "validate", "check",
-           "upgrade", "stale_reasons", "find_contradictions", "git_is_ancestor", "select",
+           "upgrade", "stale_reasons", "contract_registry", "owner_mismatches", "find_contradictions", "git_is_ancestor", "select",
            "relevant_items", "completeness", "aggregate_completeness", "estimate_tokens",
            "token_usage", "information_loss", "rework_attribution", "report", "render", "selection_record"]

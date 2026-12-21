@@ -44,3 +44,25 @@ def clip(text, limit):
 def estimate_tokens(text):
     """Default stdlib token estimate: about one token per four characters."""
     return (len(text) + 3) // 4
+
+
+def parse_time(value):
+    """Aware datetime from an ISO 8601 string, or None when invalid or without a UTC offset."""
+    import datetime as dt
+    try:
+        moment = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else None
+
+
+def time_key(handover):
+    """Sort key by real time (offsets respected); unparseable timestamps sort first."""
+    import datetime as dt
+    return parse_time(handover.get("created_at")) or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+
+
+def mentions(text, name):
+    """True when name occurs in text as a whole token (not inside a longer id such as ui-kit)."""
+    import re
+    return re.search(r"(?<![A-Za-z0-9_-])" + re.escape(name) + r"(?![A-Za-z0-9_-])", text, re.I) is not None

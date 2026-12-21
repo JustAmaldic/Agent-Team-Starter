@@ -73,6 +73,11 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(validate([]), ["$: handover must be a JSON object"])
         self.assertTrue(validate(dict(self.good, task_id=True)))
 
+    def test_naive_timestamps_are_rejected(self):
+        problems = validate(dict(self.good, created_at="2026-12-21T09:00:00"))
+        self.assertTrue(any("created_at" in p and "UTC offset" in p for p in problems))
+        self.assertEqual(validate(dict(self.good, created_at="2026-12-21T09:00:00Z")), [])
+
     def test_unknown_version_is_rejected_everywhere(self):
         future = dict(self.good, handover_version="ats.handover.v2")
         self.assertIn("unsupported version", validate(future)[0])
@@ -124,6 +129,20 @@ class BuildTests(unittest.TestCase):
                      decisions=[{"topic": "t" * 120, "decision": "d" * 400}] * 20)
         self.assertLessEqual(len(json.dumps(built, ensure_ascii=False)), load_schema(VERSION)["x-max-json-chars"])
         self.assertEqual(validate(built), [])
+
+    def test_dropped_entries_are_counted_in_omitted(self):
+        built = make("api", work_done=["x"] * 25, files_changed=["f.py"] * 3)
+        self.assertEqual(built["omitted"], {"work_done": 5})
+        self.assertEqual(validate(built), [])
+        self.assertNotIn("omitted", make("api"))
+        big = make("api", work_done=["w" * 400] * 20, assumptions=["a" * 400] * 20, files_changed=["f" * 200] * 60,
+                   decisions=[{"topic": "t" * 120, "decision": "d" * 400}] * 20)
+        dropped = sum(big["omitted"].values())
+        self.assertGreater(dropped, 0)
+        self.assertEqual(dropped, 20 + 20 + 60 + 20 - sum(len(big[k]) for k in
+                                                          ("work_done", "assumptions", "files_changed", "decisions")))
+        self.assertTrue(validate(dict(built, omitted={"work_done": 0})))
+        self.assertTrue(validate(dict(built, omitted={"work_done": "5"})))
 
     def test_build_accepts_plain_strings_for_risks_and_follow_ups_and_drops_empties(self):
         built = make("api", open_risks=["slow query"], follow_ups=["add index"], assumptions=["", "kept"])

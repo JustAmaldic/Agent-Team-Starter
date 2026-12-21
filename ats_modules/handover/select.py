@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from .build import NOTE
 from .paths import touches
-from .schema import estimate_tokens
-from .staleness import find_contradictions, is_stale
+from .schema import estimate_tokens, mentions, time_key
+from .staleness import contract_owners, find_contradictions, is_stale, owner_mismatches
 
 FIELD_ORDER = ("interfaces", "blockers", "open_risks", "follow_ups", "decisions", "assumptions",
                "test_results", "work_done", "files_changed")
@@ -37,7 +37,7 @@ def upstream_depths(plan, node_id):
 
 def newest_per_node(handovers):
     latest = {}
-    for h in sorted(handovers, key=lambda h: str(h.get("created_at"))):
+    for h in sorted(handovers, key=time_key):
         latest[h["producer"]["node_id"]] = h
     return list(latest.values())
 
@@ -75,12 +75,12 @@ def items_of(handover):
     return out
 
 
-def relevance(item, node, upstream):
+def relevance(item, node, upstream, owners=None):
     """(priority, reason) when item matters to the consumer node, else None. Lower = more important.
 
     A producer is upstream when it is a transitive dependency of the consumer. Rule per field:
-    interfaces: only contracts the consumer requires; blockers/risks: open ones from upstream, or any
-    producer's that touch the consumer's owned paths, name a required contract or name the consumer;
+    interfaces: only contracts the consumer requires, provided by the node that owns them; blockers/risks: open ones from upstream, or any
+    producer's that touch the consumer's owned paths, name a required contract or name the consumer (whole-word match);
     follow-ups: addressed to the consumer, touching its paths, or unaddressed from upstream;
     files: those inside the consumer's owned paths; decisions, assumptions, work done and test
     results: from upstream only (passed tests last).
@@ -88,17 +88,18 @@ def relevance(item, node, upstream):
     field, up = item["field"], item["node"] in upstream
     required = set(node.get("contracts_required", ()))
     owned = node.get("owned_paths", ())
-    text = item["text"].lower()
-    mentions = node["id"].lower() in text or any(c.lower() in text for c in required)
+    named = mentions(item["text"], node["id"]) or any(mentions(item["text"], c) for c in required)
     touching = touches(item["paths"], owned)
     if field == "interfaces":
-        return (0, "contract_required") if item["role"] == "provided" and item["contract"] in required else None
+        # Only the contract's owner node can provide it; a claim from another node is not information.
+        owned = owners is None or owners.get(item["contract"]) == item["node"]
+        return (0, "contract_required") if item["role"] == "provided" and item["contract"] in required and owned else None
     if field == "blockers":
         if item["status"] != "open":
             return None
-        return (0, "open_blocker") if up or touching or mentions else None
+        return (0, "open_blocker") if up or touching or named else None
     if field == "open_risks":
-        return (1, "open_risk") if up or touching or mentions else None
+        return (1, "open_risk") if up or touching or named else None
     if field == "follow_ups":
         if item["for_node"] == node["id"]:
             return (0, "follow_up_for_consumer")
@@ -122,12 +123,13 @@ def relevant_items(plan, consumer_id, handovers):
     if node is None:
         raise ValueError(f"unknown consumer node: {consumer_id}")
     depths = upstream_depths(plan, consumer_id)
+    owners = contract_owners(plan)
     result = []
     for handover in newest_per_node(handovers):
         if handover["producer"]["node_id"] == consumer_id:
             continue
         for item in items_of(handover):
-            found = relevance(item, node, set(depths))
+            found = relevance(item, node, set(depths), owners)
             if found:
                 result.append({**item, "priority": found[0], "reason": found[1],
                                "distance": depths.get(item["node"], UNREACHABLE)})
@@ -165,9 +167,13 @@ def select(plan, consumer_id, handovers, *, budget_chars=3000, budget_tokens=Non
     conflicts = [c for c in find_contradictions(usable) if set(c["between"]) & scope][:MAX_CONFLICTS]
     head = NOTE + f"Brief for node {consumer_id}."
     tail = ""
+    mismatches = owner_mismatches(usable, plan)
+    ignored = "".join(f"\n- ignored: {who} claims to provide {name}, which it does not own" for who, name in mismatches[:3])
     if conflicts:
         tail = "\nConflicts between handovers (unresolved, verify before relying on either):\n" + "\n".join(
             f"- {c['code']}: {c['detail']}" for c in conflicts)
+
+    tail += ignored
 
     def fits(text):
         return len(text) <= budget_chars and (budget_tokens is None or estimator(text) <= budget_tokens)
@@ -186,5 +192,8 @@ def select(plan, consumer_id, handovers, *, budget_chars=3000, budget_tokens=Non
     present = {h["producer"]["node_id"] for h in latest}
     return {"consumer": consumer_id, "selected": chosen, "dropped": dropped, "excluded_handovers": excluded,
             "conflicts": conflicts, "missing_upstream": sorted(set(depths) - present),
+            "owner_mismatches": [list(m) for m in owner_mismatches(usable, plan)],
+            "omitted": {h["producer"]["node_id"]: h["omitted"] for h in latest
+                        if h.get("omitted") and h["producer"]["node_id"] in depths},
             "available_items": sum(len(items_of(h)) for h in latest),
             "brief": brief, "chars": len(brief), "tokens": estimator(brief)}

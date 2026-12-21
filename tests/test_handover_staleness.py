@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ats_modules import checkpoints
 from ats_modules.handover import find_contradictions, git_is_ancestor, stale_reasons
+from ats_modules.handover import owner_mismatches, select
 from ats_modules.handover.staleness import contract_registry, is_stale
 from handover_fixtures import BASE, HEAD, PLAN, make
 
@@ -92,7 +93,7 @@ class StalenessTests(unittest.TestCase):
         new = make("contracts", created_at="2026-12-21T10:00:00+00:00",
                    interfaces=[{"contract": "orders_schema", "role": "provided", "version": "1.1.0", "digest": "cc33dd44"}])
         consumer = make("api", interfaces=[{"contract": "orders_schema", "role": "required", "version": "1.0.0"}])
-        registry = contract_registry([old, new, consumer])
+        registry = contract_registry([old, new, consumer], PLAN)
         self.assertEqual(registry["orders_schema"]["version"], "1.1.0")
         always = lambda *a: True
         for stale_one in (old, consumer):
@@ -106,7 +107,39 @@ class StalenessTests(unittest.TestCase):
         owner = make("contracts", interfaces=[{"contract": "orders_schema", "role": "provided", "version": "1.0.0"}])
         liar = make("api", created_at="2030-01-01T00:00:00+00:00",
                     interfaces=[{"contract": "orders_schema", "role": "required", "version": "9.9.9"}])
-        self.assertEqual(contract_registry([owner, liar])["orders_schema"]["version"], "1.0.0")
+        self.assertEqual(contract_registry([owner, liar], PLAN)["orders_schema"]["version"], "1.0.0")
+
+    def test_non_owner_claiming_provided_cannot_supersede_the_owner(self):
+        owner = make("contracts", created_at="2026-12-21T08:00:00+00:00",
+                     interfaces=[{"contract": "orders_schema", "role": "provided", "version": "1.0.0", "digest": "aa11bb22"}])
+        api = make("api", interfaces=[{"contract": "orders_schema", "role": "required", "version": "1.0.0"}])
+        liar = make("docs", created_at="2026-12-22T08:00:00+00:00",
+                    interfaces=[{"contract": "orders_schema", "role": "provided", "version": "9.9.9"}])
+        everything = [owner, api, liar]
+        registry = contract_registry(everything, PLAN)
+        self.assertEqual(registry["orders_schema"]["owner"], "contracts")
+        self.assertEqual(registry["orders_schema"]["version"], "1.0.0")
+        always = lambda *a: True
+        for fine in (owner, api):
+            self.assertEqual(stale_reasons(fine, PLAN, current_base=HEAD, registry=registry, is_ancestor=always), [])
+        reasons = stale_reasons(liar, PLAN, current_base=HEAD, registry=registry, is_ancestor=always)
+        self.assertEqual(codes(reasons), ["contract_owner_mismatch"])
+        self.assertFalse(is_stale(reasons))
+        self.assertEqual(owner_mismatches(everything, PLAN), [("docs", "orders_schema")])
+        # the consumer's brief carries the real contract, never the false claim, and names the claim
+        ui = select(PLAN, "ui", everything + [make("ui")], budget_chars=100000)
+        brief = ui["brief"]
+        self.assertIn("provided orders_schema 1.0.0", brief)
+        self.assertNotIn("9.9.9", brief)
+        self.assertIn("ignored: docs claims to provide orders_schema", brief)
+        self.assertEqual(ui["owner_mismatches"], [["docs", "orders_schema"]])
+
+    def test_timestamps_are_ordered_by_real_time_not_text(self):
+        early = make("contracts", created_at="2026-12-21T10:00:00+02:00",   # 08:00 UTC
+                     interfaces=[{"contract": "orders_schema", "role": "provided", "version": "1.0.0"}])
+        late = make("contracts", created_at="2026-12-21T09:00:00+00:00",    # 09:00 UTC, sorts first as text
+                    interfaces=[{"contract": "orders_schema", "role": "provided", "version": "1.1.0"}])
+        self.assertEqual(contract_registry([late, early], PLAN)["orders_schema"]["version"], "1.1.0")
 
     def test_default_git_check_on_a_real_repository(self):
         with tempfile.TemporaryDirectory() as tmp:

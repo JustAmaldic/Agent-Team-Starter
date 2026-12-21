@@ -5,17 +5,16 @@ schema is rejected so a future schema cannot silently be checked less strictly t
 """
 from __future__ import annotations
 
-import datetime as dt
 import json
 import re
 
-from .schema import SCHEMA_FILES, VERSION, HandoverError, load_schema
+from .schema import SCHEMA_FILES, VERSION, HandoverError, load_schema, parse_time
 
 KEYWORDS = {"$schema", "$id", "$defs", "$ref", "version", "title", "description", "x-max-json-chars",
             "type", "required", "properties", "additionalProperties", "items", "enum", "const",
-            "pattern", "format", "minLength", "maxLength", "maxItems", "anyOf"}
+            "pattern", "format", "minLength", "maxLength", "maxItems", "minimum", "anyOf"}
 MAX_ERRORS = 20
-TYPES = {"object": dict, "array": list, "string": str}
+TYPES = {"object": dict, "array": list, "string": str, "integer": int}
 
 # from_version -> (to_version, function). A function takes a handover dict and returns a new one.
 MIGRATIONS = {}
@@ -75,6 +74,8 @@ def _check(value, schema, root, path, errors):
         return fail(f"must be {schema['const']!r}")
     if "enum" in schema and value not in schema["enum"]:
         return fail("must be one of " + ", ".join(map(repr, schema["enum"])))
+    if isinstance(value, int) and "minimum" in schema and value < schema["minimum"]:
+        fail(f"must be at least {schema['minimum']}")
     if isinstance(value, str):
         if len(value) < schema.get("minLength", 0) or not value.strip() and schema.get("minLength"):
             fail("must not be empty")
@@ -83,10 +84,8 @@ def _check(value, schema, root, path, errors):
         if "pattern" in schema and not re.search(schema["pattern"], value):
             fail("has an invalid format")
         if schema.get("format") == "date-time":
-            try:
-                dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except ValueError:
-                fail("must be an ISO 8601 date-time")
+            if parse_time(value) is None:
+                fail("must be an ISO 8601 date-time with a UTC offset (e.g. 2026-12-21T09:00:00+00:00)")
     if isinstance(value, list):
         if len(value) > schema.get("maxItems", len(value)):
             fail(f"too many items ({len(value)} > {schema['maxItems']})")
@@ -100,9 +99,12 @@ def _check(value, schema, root, path, errors):
         if schema.get("additionalProperties") is False:
             for name in sorted(set(value) - set(properties)):
                 fail(f"unknown field {str(name)[:40]!r}")
+        extra = schema.get("additionalProperties")
         for name, item in value.items():
             if name in properties:
                 _check(item, properties[name], root, f"{path}.{name}" if path else name, errors)
+            elif isinstance(extra, dict):
+                _check(item, extra, root, f"{path}.{name}" if path else name, errors)
         if "anyOf" in schema:
             options = []
             for option in schema["anyOf"]:

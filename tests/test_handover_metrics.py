@@ -61,6 +61,18 @@ class LossTests(unittest.TestCase):
         self.assertEqual(len(loss["lost_ids"]), loss["lost"])
         self.assertEqual(loss["loss_ratio"], round(loss["lost"] / loss["relevant"], 3))
 
+    def test_entries_omitted_by_the_builder_count_as_loss(self):
+        hs = sample()
+        hs[1] = make("api", work_done=["x"] * 24, decisions=[{"topic": "pagination", "decision": "cursor based"}])
+        result = select(PLAN, "ui", hs, budget_chars=100000)
+        self.assertEqual(result["omitted"], {"api": {"work_done": 4}})
+        loss = information_loss(result)
+        self.assertEqual((loss["lost_budget"], loss["lost_omitted"], loss["lost"]), (0, 4, 4))
+        self.assertEqual(loss["loss_ratio"], round(4 / loss["relevant"], 3))
+        self.assertEqual(information_loss(selection_record(result)), loss)
+        # omitted entries of a node that is not upstream are not counted against this consumer
+        self.assertEqual(information_loss(select(PLAN, "docs", hs, budget_chars=100000))["lost_omitted"], 0)
+
     def test_stale_exclusion_is_not_counted_as_loss(self):
         result = select(PLAN, "ui", sample(), budget_chars=100000,
                         stale=lambda h: [{"code": "x", "severity": "stale", "detail": ""}]

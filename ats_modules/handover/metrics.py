@@ -44,26 +44,31 @@ def selection_record(selection):
             "selected": [i["id"] if isinstance(i, dict) else i for i in selection["selected"]],
             "dropped": list(selection["dropped"]), "excluded_handovers": list(selection.get("excluded_handovers", ())),
             "missing_upstream": list(selection.get("missing_upstream", ())),
+            "owner_mismatches": list(selection.get("owner_mismatches", ())), "omitted": dict(selection.get("omitted", {})),
             "available_items": selection.get("available_items"), "chars": selection["chars"], "tokens": selection["tokens"]}
 
 
 def information_loss(selection):
-    """Relevant items of the producers' handovers that did not reach the consumer's brief.
+    """Relevant information that did not reach the consumer's brief.
 
-    "Relevant" is exactly what `select.relevance` marks for that consumer. Items dropped by the
-    budget count as lost. Items of a handover excluded as stale are reported separately
-    (deliberate, not loss), and upstream nodes with no handover at all are listed as missing.
+    Lost = relevant items dropped by the budget, plus entries the producers' builders omitted from
+    upstream handovers because of the size bounds (`omitted`, counted per field; their relevance is
+    unknown, so they count as loss). "Relevant" is exactly what `select.relevance` marks for that
+    consumer. Items of a handover excluded as stale are reported separately (deliberate, not loss),
+    and upstream nodes with no handover at all are listed as missing.
     Works on a `select` result or on its `selection_record`.
     """
     selected = len(selection["selected"])
     dropped = selection["dropped"]
     budget = [d["id"] for d in dropped if d["reason"] == "budget"]
     stale = [d["id"] for d in dropped if d["reason"] == "stale"]
-    relevant = selected + len(budget)
+    omitted = sum(n for fields in selection.get("omitted", {}).values() for n in fields.values())
+    relevant = selected + len(budget) + omitted
+    lost = len(budget) + omitted
     return {"consumer": selection["consumer"], "relevant": relevant + len(stale), "delivered": selected,
-            "lost": len(budget), "lost_ids": budget, "stale_excluded": len(stale),
-            "missing_upstream": list(selection.get("missing_upstream", ())),
-            "loss_ratio": round(len(budget) / relevant, 3) if relevant else 0.0}
+            "lost": lost, "lost_budget": len(budget), "lost_omitted": omitted, "lost_ids": budget,
+            "stale_excluded": len(stale), "missing_upstream": list(selection.get("missing_upstream", ())),
+            "loss_ratio": round(lost / relevant, 3) if relevant else 0.0}
 
 
 def token_usage(handovers, selections, estimator=estimate_tokens):

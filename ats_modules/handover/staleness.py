@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 
 from .paths import in_owned
+from .schema import time_key
 
 
 def git_is_ancestor(ancestor, descendant, folder=None):
@@ -30,19 +31,32 @@ def _node(plan, node_id):
 
 
 def _newest(handovers):
-    return sorted(handovers, key=lambda h: str(h.get("created_at")))
+    return sorted(handovers, key=time_key)
 
 
-def contract_registry(handovers):
-    """{contract: {"version", "digest", "owner"}} from the newest handover providing each contract.
+def contract_owners(plan):
+    """{contract: node id} from contracts_provided in the plan (dag.validate_dag allows one owner)."""
+    return {c: n["id"] for n in (plan or {}).get("tasks", ()) for c in n.get("contracts_provided", ())}
 
-    The owner is the node that provides it in the plan; only its own handovers count, so a
-    consumer restating a contract can never supersede the owner.
+
+def owner_mismatches(handovers, plan):
+    """[(producer, contract)] where a handover claims role "provided" for a contract its node does not own."""
+    owners = contract_owners(plan)
+    return sorted({(h["producer"]["node_id"], i["contract"]) for h in handovers for i in h.get("interfaces", ())
+                   if i.get("role") == "provided" and owners.get(i["contract"]) != h["producer"]["node_id"]})
+
+
+def contract_registry(handovers, plan):
+    """{contract: {"version", "digest", "owner"}} from the newest handover of the owner node.
+
+    The owner is the node whose plan entry lists the contract in contracts_provided. A "provided"
+    claim from any other node never enters the registry (see owner_mismatches / the
+    contract_owner_mismatch reason), so a consumer or unrelated node cannot supersede the owner.
     """
-    registry = {}
+    owners, registry = contract_owners(plan), {}
     for h in _newest(handovers):
         for item in h.get("interfaces", ()):
-            if item.get("role") == "provided":
+            if item.get("role") == "provided" and owners.get(item["contract"]) == h["producer"]["node_id"]:
                 registry[item["contract"]] = {"version": item.get("version"), "digest": item.get("digest"),
                                               "owner": h["producer"]["node_id"], "created_at": h.get("created_at")}
     return registry
@@ -86,7 +100,12 @@ def stale_reasons(handover, plan, *, current_base, registry=None, is_ancestor=gi
         if outside:
             add("outside_owned_paths", "warning",
                 f"{len(outside)} changed file(s) outside owned_paths of {producer}: " + ", ".join(outside[:5]))
+    owners = contract_owners(plan)
     for item in handover.get("interfaces", ()):
+        if item.get("role") == "provided" and owners.get(item["contract"]) != producer:
+            add("contract_owner_mismatch", "warning",
+                f"{producer} claims to provide {item['contract']}, owned by {owners.get(item['contract']) or 'no node'}; ignored")
+            continue
         current = (registry or {}).get(item["contract"])
         if current is None:
             continue
@@ -114,7 +133,7 @@ def find_contradictions(handovers):
 
     contracts, tests, blockers, decisions = {}, {}, {}, {}
     for h in _newest(handovers):
-        who, when = h["producer"]["node_id"], h.get("created_at")
+        who, when = h["producer"]["node_id"], time_key(h)
         for i in h.get("interfaces", ()):
             if i.get("digest") and i.get("version"):
                 key = (i["contract"], i["version"])
@@ -134,7 +153,7 @@ def find_contradictions(handovers):
             seen[who] = (b["status"], when)
             if {s for s, _ in seen.values()} == {"open", "resolved"}:
                 add("blocker_status_conflict", f"blocker {b['id']} is resolved by one handover and open in another "
-                    "(latest: " + max(seen.items(), key=lambda kv: str(kv[1][1]))[0] + ")", *seen)
+                    "(latest: " + max(seen.items(), key=lambda kv: kv[1][1])[0] + ")", *seen)
         for d in h.get("decisions", ()):
             seen = decisions.setdefault(d["topic"].strip().lower(), {})
             seen[who] = " ".join(d["decision"].lower().split())

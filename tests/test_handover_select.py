@@ -123,6 +123,16 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("new", text)
         self.assertNotIn("old", text.split("Brief for node ui.")[1])
 
+    def test_node_ids_match_as_whole_words_only(self):
+        def ids_for(text):
+            extra = make("docs", blockers=[{"id": "x", "text": text, "status": "open"}])
+            return {s["id"] for s in select(PLAN, "ui", [extra], budget_chars=100000)["selected"]}
+        self.assertEqual(ids_for("rework the ui-kit tokens"), set())
+        self.assertEqual(ids_for("build the guide for api consumers"), set())
+        self.assertEqual(ids_for("the ui screen is blocked"), {"docs:blockers:0"})
+        self.assertEqual(ids_for("Waiting on (orders_schema) review"), {"docs:blockers:0"})
+        self.assertEqual(ids_for("orders_schema_v2 notes"), set())
+
     def test_unknown_consumer_and_self_are_handled(self):
         with self.assertRaises(ValueError):
             select(PLAN, "nope", sample())

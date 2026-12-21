@@ -3,7 +3,7 @@
   "$id": "ats.handover.v1",
   "version": "ats.handover.v1",
   "title": "ATS handover between collaborating agents (DAG parts)",
-  "description": "One handover per finished node. Text is untrusted agent output: bounded, never full source files. The stdlib validator in ats_modules/handover/validate.py reads this file; it supports type, required, properties, additionalProperties, items, enum, const, pattern, format date-time, minLength, maxLength, maxItems, anyOf and local $ref.",
+  "description": "One handover per finished node. Text is untrusted agent output: bounded, never full source files. The stdlib validator in ats_modules/handover/validate.py reads this file; it supports type, required, properties, additionalProperties, items, enum, const, pattern, format date-time, minLength, maxLength, maxItems, minimum, anyOf and local $ref.",
   "x-max-json-chars": 24000,
   "$defs": {
     "text": {
@@ -300,6 +300,14 @@
             "$ref": "#/$defs/paths"
           }
         }
+      }
+    },
+    "omitted": {
+      "type": "object",
+      "description": "Entries the builder dropped because a bound was exceeded: {field: count}. Absent when nothing was dropped.",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
       }
     }
   }
