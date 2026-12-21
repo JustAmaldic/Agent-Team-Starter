@@ -7,18 +7,20 @@ does not replace or write to either. Numbers: [context-engine-measurements.md](c
 
 ## Integration point and switch
 
-Config key `context_engine` in `.ats-project.json` (default `false`). With it off nothing in the engine runs and every
-prompt is what it was before. Two entry points in `ats_modules/review_flow.py`, both delegating to
-`context_engine/integration.py`:
+One module, one flag. `ats_modules/context_engine/integration.py` is the only code the flows call, and the flag is
+`context_engine` in the project config (default `false`). With it off nothing in the engine runs and every prompt is
+what it was before. Entry points, all in `ats_modules/review_flow.py`:
 
-- `shared_prefix(..., role=)`: policy, test-environment note, style brief, learnings, screen map and repository map
-  go through `integration.prefix` (used by every role: planner, implementer, part agent, reviewer, integration
-  reviewer, reviser).
-- `part_context(..., role=)`: the part layer comes from `integration.part` (outline with `path:line`, tests that belong
-  to the files by name or by importing them, local imports).
-- `checks_for_prompt(checks, summarize)` / `review_prompt(..., summarize_logs=)`: failing check output is summarised.
+- `shared_prefix` -> `integration.prefix`: policy, test-environment note, style brief, learnings, screen map and
+  repository map, for every prompt of a task. It is built with one profile (`implementer`) and no flow passes a role, so
+  the prefix stays identical across implementation, revision and review calls (provider prompt cache).
+- `part_context(..., role=)` -> `integration.part`: the part layer (outline with `path:line`, tests that belong to the
+  files by name or by importing them, local imports). `run_part` uses `part_agent`, `task_flow` uses `planner`.
+- `kept_output` (called by `run_checks`) -> `integration.check_output`: with the flag on, the output of a check is
+  stored as a summary of the whole output (failing test names, error lines, last traceback frames, totals) of the
+  same 1000 characters instead of its last 1000 characters.
 
-Any exception inside the engine is swallowed and the old text is used. `ats.py` itself is unchanged.
+Every entry point falls back to the old behaviour when the flag is off or the engine raises. `ats.py` is unchanged.
 
 ## Config
 
@@ -29,7 +31,9 @@ Any exception inside the engine is swallowed and the old text is used. `ats.py` 
 
 ## Role profiles (`profiles.py`)
 
-A profile sets the order in which unpinned sections claim the budget and each section's share of it:
+Only `implementer` (the shared prefix), `part_agent` and `planner` (part layer) are used by the flows today; the
+`reviewer`, `integration_reviewer` and `reviser` profiles exist for callers of `engine.assemble` but no flow passes
+them, because a role-specific prefix would break prompt caching. A profile sets the order in which unpinned sections claim the budget and each section's share of it:
 `implementer` (decisions, part, knowledge, style, repo), `part_agent` (part first, 45%), `planner` (repo map first and
 kept whole, more files), `reviewer` / `integration_reviewer` (check logs first, then decisions and knowledge),
 `reviser` (logs, part). Unknown roles use `implementer`.
@@ -42,7 +46,8 @@ kept whole, more files), `reviewer` / `integration_reviewer` (check logs first, 
   removing list marker, kind tag, evidence note and `K:` reference (equal, 80% word overlap, or contained).
 - Drops irrelevant lines: no word in common with the task and its files (rules, the style lead, and a planner's
   repository map are exempt) and long lists are cut to the items that touch the task.
-- Summarises logs (`logs.py`): failing test names, error lines (repeats counted), last traceback frames, summary line.
+- Summarises logs (`logs.py`): failing test names (pytest, unittest, TAP `not ok`, Jest), error and assertion lines
+  (repeats counted), last traceback frames, totals. Output of an unrecognised format is kept as its plain tail.
 - Keeps earlier decisions: decisions stay when they match the task or are safety rules (`knowledge_select` ranking
   is untouched; the engine thins its output).
 - References: learnings keep `[K:<id>]`, outline lines carry `path:line`; the report lists them.
@@ -52,7 +57,8 @@ kept whole, more files), `reviewer` / `integration_reviewer` (check logs first, 
 ## Pinned content
 
 Pinned sections are returned byte for byte whatever the budget: policy essentials, role and test-environment
-instructions, the lead sentence of the style brief and safety rules among the learnings (`knowledge_select.SAFETY`).
+instructions, the lead sentence of the style brief, the project's own `style_guide` notes, every `[rule]` learning and
+decisions that carry a safety keyword (`knowledge_select.SAFETY`).
 Pinned text is never removed as a duplicate of other text. If pinned text alone exceeds the budget it is all included and
 the report says so (`pinned_overrun`, `overrun_tokens`). Callers that build role instructions, the task, acceptance
 criteria, diff and checks themselves put them outside the engine, which never touches them. Tested with budget 0.

@@ -55,6 +55,22 @@ class PinnedTests(unittest.TestCase):
         pinned = [engine.Section('a', POLICY, 'policy', pinned=True), engine.Section('b', POLICY, 'policy', pinned=True)]
         self.assertEqual(engine.assemble('reviewer', pinned, budget=1).text, POLICY * 2)
 
+    def test_every_rule_learning_is_pinned_not_only_safety_ones(self):
+        plain = '- [rule] Name tests after the module: Use test_<module>.py for new tests. (evidence: x) [K:rrrr0001]'
+        other = '- [lesson] Something else: unrelated lesson text here. (evidence: x) [K:llll0002]'
+        result = engine.assemble('reviewer', [engine.Section('k', '\nLearnings:\n' + plain + '\n' + other, 'knowledge')],
+                                 task='totally different words', budget=0)
+        self.assertIn(plain, result.text)
+        self.assertNotIn('K:llll0002', result.text)
+
+    def test_project_style_notes_are_pinned_in_the_prefix_even_with_a_tiny_budget(self):
+        notes = '\nProject style notes: Use British spelling.\nNever use tabs in Python files.'
+        style = '\nMATCH THE EXISTING STYLE. Lead.\nStyle sources in this project: AGENTS.md.\nFonts in use: Arial.' + notes
+        result = integration.build_prefix('implementer', POLICY, '', style, '', '', '', task='fix parser',
+                                          conf={'context_budget': 1})
+        self.assertIn(notes, result.text)
+        self.assertNotIn('Fonts in use', result.text)
+
     def test_pin_lines_protects_only_the_lead(self):
         style = '\nMATCH THE EXISTING STYLE. Follow conventions.\nStyle sources: AGENTS.md, CLAUDE.md.\nDesign tokens in x.css: --a: 1.'
         result = engine.assemble('implementer', [engine.Section('style', style, 'style', pin_lines=1)],
@@ -132,10 +148,43 @@ class LogTests(unittest.TestCase):
         self.assertIn('(x300)', out)
         self.assertLess(len(out), 400)
 
-    def test_checks_for_prompt_summarises_failing_output_only_with_the_engine(self):
-        checks = [{'command': 't', 'passed': False, 'output': self.LOG}]
-        self.assertEqual(ats.checks_for_prompt(checks)[0]['output'], self.LOG)
-        self.assertLess(len(ats.checks_for_prompt(checks, True)[0]['output']), len(self.LOG) // 2)
+    def test_tap_keeps_not_ok_lines_and_drops_the_passing_ones(self):
+        tap = '\n'.join(['TAP version 13'] + [f'ok {n} - case {n} passes' for n in range(1, 150)]
+                        + ['not ok 150 - parser rejects empty input', '  message: expected 3 received 4',
+                           '  at: test/parser.js:42:9'] + [f'ok {n} - later {n}' for n in range(151, 300)]
+                        + ['1..299', '# tests 299', '# pass 298', '# fail 1'])
+        out = logs.summarize(tap, 1000)
+        for needle in ('not ok 150 - parser rejects empty input', 'expected 3 received 4', '# fail 1'):
+            self.assertIn(needle, out)
+        self.assertNotIn('ok 75 - case 75', out)
+        self.assertLessEqual(len(out), 1100)
+
+    def test_jest_keeps_the_failing_case_assertion_text_and_totals(self):
+        jest = '\n'.join(['PASS src/a.test.js'] * 80 + [
+            'FAIL src/parser.test.js', '  \u25cf parser \u203a rejects empty input', '',
+            '    expect(received).toBe(expected)', '', '    Expected: 3', '    Received: 4', '',
+            '      at Object.<anonymous> (src/parser.test.js:12:20)'] + ['console.log noise'] * 200
+            + ['Tests:       1 failed, 79 passed, 80 total'])
+        out = logs.summarize(jest, 1000)
+        for needle in ('FAIL src/parser.test.js', 'rejects empty input', 'Expected: 3', 'Received: 4',
+                       'src/parser.test.js:12:20', '1 failed, 79 passed'):
+            self.assertIn(needle, out)
+        self.assertNotIn('console.log noise', out)
+
+    def test_unrecognised_format_falls_back_to_the_plain_tail(self):
+        text = '\n'.join(f'line {n} of something else' for n in range(500))
+        self.assertEqual(logs.summarize(text, 300), text[-300:])
+
+    def test_kept_output_is_the_old_tail_with_the_engine_off_and_a_summary_with_it_on(self):
+        from ats_modules import review_flow
+        self.assertEqual(review_flow.kept_output(self.LOG, {}), self.LOG[-1000:])
+        on = review_flow.kept_output(self.LOG, {'context_engine': True})
+        self.assertIn('app/core.py", line 7', on)          # the tail alone loses the traceback
+        self.assertNotIn('app/core.py", line 7', self.LOG[-1000:])
+        self.assertIn('FAILED tests/test_x.py::test_one', on)
+        self.assertLessEqual(len(on), 1100)
+        with patch.object(integration.logs, 'summarize', side_effect=RuntimeError('boom')):
+            self.assertEqual(review_flow.kept_output(self.LOG, {'context_engine': True}), self.LOG[-1000:])
 
 
 class StaleTests(unittest.TestCase):
@@ -296,6 +345,13 @@ class IntegrationTests(RepoFixture):
         self.assertIn(ats.POLICY_ESSENTIALS, on)
         self.assertIn('K:safe0001', on)
         self.assertTrue(on.endswith('\n\n'))
+
+    def test_the_prefix_is_identical_for_every_call_of_a_task_and_no_flow_passes_a_role(self):
+        conf = {'context_engine': True}
+        self.assertEqual(self.prefix(conf), self.prefix(conf))
+        flows = pathlib.Path(ats.__file__).parent / 'ats_modules'
+        for name in ('review_flow.py', 'part_flow.py', 'task_flow.py'):
+            self.assertNotRegex((flows / name).read_text(encoding='utf-8'), r'(?<!def )shared_prefix\([^)]*role=')
 
     def test_engine_failure_falls_back_to_the_old_prefix(self):
         off = self.prefix({})

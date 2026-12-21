@@ -4,11 +4,11 @@ from __future__ import annotations
 import re
 
 ERROR = re.compile(r'\b(error|errors|fail|failed|failure|failures|exception|traceback|assert\w*|fatal|panic|'
-                   r'denied|timeout|timed out|cannot|not found|undefined)\b|^E\s|^FAILED|^ERROR', re.IGNORECASE)
-SUMMARY = re.compile(r'\b\d+ (passed|failed|errors?|skipped)\b|^Ran \d+ tests?|^(OK|FAILED)\b|=+ .*(passed|failed).* =+',
-                     re.IGNORECASE)
+                   r'denied|timeout|timed out|cannot|not found|undefined|expected|received|expect\(|mismatch)\b|^E\s|^FAILED|^ERROR|^\s+at .*:\d+:\d+', re.IGNORECASE)
+SUMMARY = re.compile(r'(?i:\b\d+ (passed|failed|errors?|skipped)\b|^Ran \d+ tests?|=+ .*(passed|failed).* =+)|'
+                     r'^(OK|FAILED)\b|^# (tests|pass|fail)\b|^Tests?( Suites?)?:')
 FRAME = re.compile(r'^\s*File "[^"]+", line \d+')
-TEST_NAME = re.compile(r'^(FAILED|ERROR)\b|^(FAIL|ERROR): \w+|::\w+ (FAILED|ERROR)')
+TEST_NAME = re.compile(r'^(FAILED|ERROR)\b|^(FAIL|ERROR): \w+|::\w+ (FAILED|ERROR)|^not ok\b|^\s*[●✕✖×]\s|^FAIL\s')
 
 
 def summarize(text: str, max_chars: int = 3000, first_errors: int = 5, tail_frames: int = 2) -> str:
@@ -47,6 +47,8 @@ def summarize(text: str, max_chars: int = 3000, first_errors: int = 5, tail_fram
             if end < len(lines):
                 keep[end] = lines[end].rstrip()
             keep[number] = line.rstrip()
+    if not keep:   # nothing recognisable (another tool's format): the plain tail is the safest summary
+        return text[-max_chars:]
     for number in range(len(lines) - 1, -1, -1):   # the last line is usually the verdict
         if lines[number].strip():
             keep.setdefault(number, lines[number].rstrip())

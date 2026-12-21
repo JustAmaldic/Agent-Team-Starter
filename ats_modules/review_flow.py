@@ -33,7 +33,7 @@ from ats_modules.agent_limits import AgentUsageExhausted
 
 import ats
 
-__all__ = ['retest_after_repair', 'parse_verdict', 'normalize_findings', 'normalize_responses', 'floored', 'evaluate_approval', 'index_tree', 'restore_if_changed', 'SKIPPED_COUNT', 'skipped_tests', 'flaky_retry_command', 'run_checks', 'note_flaky', 'FLAKY_REPEAT', 'flaky_history', 'note_repeated_flaky', 'mark_failing_on_base', 'checks_for_prompt', 'CANNOT_START', 'cannot_start', 'STYLE_FILES', 'STYLE_SKIP', 'STYLE_LIMIT', '_style_cache', '_style_sheets', 'style_context', '_repo_context', '_screen_context', 'screen_context', 'repo_context', 'part_context', 'shared_prefix', 'POLICY_ESSENTIALS', 'REVIEW_ROLE', 'LIGHT_CHECKLIST', 'OUTPUT_CONTRACT', 'SECURITY_FOCUS', 'previous_findings', 'review_prompt', 'RESPONSES_CONTRACT', 'revision_prompt', 'revision_followup', 'handoff_summary', 'tracked_files', 'gate_repair_prompt', 'gate_followup', 'pre_review_gate', 'outside_owned', 'reserved_changes', 'environment_reason', 'snapshot_parent', 'commands_can_start', 'tests_alongside_review', 'settle', 'snapshot_checks', 'PARALLEL_TESTS_NOTE', 'failing_tests_note', 'ui_review', 'preview_check', 'review_loop']
+__all__ = ['retest_after_repair', 'parse_verdict', 'normalize_findings', 'normalize_responses', 'floored', 'evaluate_approval', 'index_tree', 'restore_if_changed', 'SKIPPED_COUNT', 'skipped_tests', 'flaky_retry_command', 'run_checks', 'kept_output', 'note_flaky', 'FLAKY_REPEAT', 'flaky_history', 'note_repeated_flaky', 'mark_failing_on_base', 'checks_for_prompt', 'CANNOT_START', 'cannot_start', 'STYLE_FILES', 'STYLE_SKIP', 'STYLE_LIMIT', '_style_cache', '_style_sheets', 'style_context', '_repo_context', '_screen_context', 'screen_context', 'repo_context', 'part_context', 'shared_prefix', 'POLICY_ESSENTIALS', 'REVIEW_ROLE', 'LIGHT_CHECKLIST', 'OUTPUT_CONTRACT', 'SECURITY_FOCUS', 'previous_findings', 'review_prompt', 'RESPONSES_CONTRACT', 'revision_prompt', 'revision_followup', 'handoff_summary', 'tracked_files', 'gate_repair_prompt', 'gate_followup', 'pre_review_gate', 'outside_owned', 'reserved_changes', 'environment_reason', 'snapshot_parent', 'commands_can_start', 'tests_alongside_review', 'settle', 'snapshot_checks', 'PARALLEL_TESTS_NOTE', 'failing_tests_note', 'ui_review', 'preview_check', 'review_loop']
 
 
 def parse_verdict(review):
@@ -174,7 +174,7 @@ def run_checks(conf, folder):
         outcome = ats.run_check(cmd, folder, timeout=timeout)
         took = time.monotonic() - started
         output = (outcome.stdout or '') + (outcome.stderr or '')
-        check = {'command': cmd, 'passed': outcome.returncode == 0, 'output': output[-1000:],
+        check = {'command': cmd, 'passed': outcome.returncode == 0, 'output': ats.kept_output(output, conf),
                  'seconds': round(took, 1)}   # measurable: the run report adds these up per run
         skipped = ats.skipped_tests(output)
         if skipped:
@@ -187,7 +187,7 @@ def run_checks(conf, folder):
             again = ats.run_check(ats.flaky_retry_command(cmd), folder, timeout=timeout)
             if again.returncode == 0:
                 check.update(passed=True, flaky=True, first_output=output[-600:],
-                             output=((again.stdout or '') + (again.stderr or ''))[-1000:])
+                             output=ats.kept_output((again.stdout or '') + (again.stderr or ''), conf))
         checks.append(check)
     return checks
 
@@ -284,18 +284,22 @@ def mark_failing_on_base(conf, folder, base, checks, task_id, **context):
     return existing
 
 
-def checks_for_prompt(checks, summarize=False):
-    """Checks as the reviewer sees them: a passing command needs no output (saves tokens every review).
-    With the context engine on, a failing command's long output is summarised (errors, failing tests,
-    last traceback frames) instead of passed on whole."""
+def kept_output(output, conf, limit=1000):
+    """The part of a check's output that is kept: the last `limit` characters, or with the context engine
+    on a targeted summary of the whole output (failing tests, errors, last traceback frames) of that size."""
+    if context_engine.enabled(conf):
+        return context_engine.integration.check_output(output, limit)
+    return output[-limit:]
+
+
+def checks_for_prompt(checks):
+    """Checks as the reviewer sees them: a passing command needs no output (saves tokens every review)."""
     slim = []
     for check in checks or []:
         item = {k: v for k, v in check.items() if k not in ('first_output', 'flaky_recorded', 'flaky_repeat_recorded')}
         if item.get('passed') and not item.get('skipped') and not item.get('flaky'):
             lines = (item.get('output') or '').strip().splitlines()
             item['output'] = lines[-1][:200] if lines else ''
-        elif summarize and isinstance(item.get('output'), str):
-            item['output'] = context_engine.summarize_log(item['output'])
         slim.append(item)
     return slim
 
@@ -476,7 +480,8 @@ def shared_prefix(folder, conf, task_id=None, style=None, role='implementer'):
     """The fixed start of every prompt of a task: policy, style brief, vetted learnings and the
     repository map. It is identical for implementation, revision and review calls of the same task
     (no timestamps, ids or task-specific details), so providers can reuse their prompt cache.
-    Everything that changes per call comes after it."""
+    Everything that changes per call comes after it. The context engine builds it with the one `role` given
+    here (callers leave the default), so it too is identical for every call of the task."""
     run = ats._run_flags.get(task_id, {})
     style = ats.style_context(folder, conf) if style is None else style
     policy = (f"Follow {ats.ATS/'POLICY.md'} and {ats.ATS/'AGENTS.md'}; they take precedence over everything below. "
@@ -557,7 +562,7 @@ def previous_findings(history):
 
 
 def review_prompt(task, checks, diff, history, style='', *, prefix=None, gate=None, level='standard',
-                  delta=None, full_stats=None, base=None, notes='', focus=None, summarize_logs=False):
+                  delta=None, full_stats=None, base=None, notes='', focus=None):
     """The reviewer's prompt: fixed prefix, role, then what changes per review.
 
     `delta`: in a delta re-review the changes since the previous review; `diff` is then not sent,
@@ -579,7 +584,7 @@ def review_prompt(task, checks, diff, history, style='', *, prefix=None, gate=No
             + f"\nReview ONLY these application changes for task {task!r} using {ats.ATS/'POLICY.md'}.\n"
             + (notes + '\n' if notes else '')
             + ats.previous_findings(history) + gate_text
-            + 'Checks: ' + json.dumps(ats.checks_for_prompt(checks, summarize_logs), ensure_ascii=False) + '\n' + changes)
+            + 'Checks: ' + json.dumps(ats.checks_for_prompt(checks), ensure_ascii=False) + '\n' + changes)
 
 
 RESPONSES_CONTRACT = (
@@ -902,7 +907,7 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             reasons = ['budget: ' + spent]
             ats.record('budget_exceeded', spent, task_id, **context, implementer=implementer, **budget.snapshot())
             break
-        prefix = ats.shared_prefix(folder, conf, task_id, role='reviewer')
+        prefix = ats.shared_prefix(folder, conf, task_id)
         gate_results = []
         if conf.get('pre_review_gate', True):
             gate_results, implementer, stop = ats.pre_review_gate(
@@ -1050,8 +1055,7 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             {'command': c, 'passed': None, 'status': 'running in parallel with this review'}
             for c in conf.get('test_commands', [])]
         prompt = ats.review_prompt(task, shown_checks, diff, history, prefix=prefix, gate=gate_results, level=level,
-                               delta=delta, full_stats=full_stats, base=base, notes=(earlier_review_notes + '\n' + notes).strip(),
-                               summarize_logs=context_engine.enabled(conf))
+                               delta=delta, full_stats=full_stats, base=base, notes=(earlier_review_notes + '\n' + notes).strip())
         if shots_dir:
             usage_meter.set_context(read_dirs=[str(shots_dir)])
         try:
@@ -1117,8 +1121,7 @@ def review_loop(task, task_id, folder, branch, implementer, unavailable, conf, q
             try:
                 _, second = ats.invoke_with_fallback(
                     preferred, ats.review_prompt(task, checks, diff, history, prefix=prefix, gate=gate_results,
-                                             level=level, base=base, notes=notes, focus='security',
-                                             summarize_logs=context_engine.enabled(conf)),
+                                             level=level, base=base, notes=notes, focus='security'),
                     folder, unavailable, task_id, 'review', quiet=quiet, fallback=False)
             except (AgentUsageExhausted, RuntimeError) as exc:
                 second = 'VERDICT: CHANGES_REQUESTED'

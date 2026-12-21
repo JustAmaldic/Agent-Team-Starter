@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ats_modules import context_pack
 
-from . import engine, files, profiles
+from . import engine, files, logs, profiles
 
 log = logging.getLogger('ats.context_engine')
 
@@ -70,6 +70,14 @@ def prefix(folder, conf, role, run, pieces):
     return result.text + '\n\n'
 
 
+def check_output(output, limit=1000):
+    """Summarise a check's whole output into `limit` characters; any failure keeps the plain tail."""
+    try:
+        return logs.summarize(output, limit)
+    except Exception:   # noqa: BLE001
+        return output[-limit:]
+
+
 def part(folder, tree, conf, role, part_name, owned, state_parent):
     return build_part(role, folder, tree, part_name, owned, conf, state_parent)
 
@@ -78,9 +86,13 @@ def build_prefix(role, policy, test_env, style, knowledge, screen, repo, *, task
                  existing=None, blobs=None, cache=None):
     """The shared prefix text, thinned. The policy block and the lead sentence of the style brief are
     pinned; safety rules among the learnings are pinned by the engine."""
+    marker = '\nProject style notes:'   # the owner's own style_guide notes: instructions, never thinned
+    cut = style.find(marker)
+    style, notes = (style[:cut], style[cut:]) if cut >= 0 else (style, '')
     sections = [engine.Section('policy', policy, 'policy', pinned=True),
                 engine.Section('test_env', test_env, 'instructions', pinned=True),
                 engine.Section('style', style, 'style', pin_lines=1),
+                engine.Section('style_notes', notes, 'instructions', pinned=True),
                 engine.Section('knowledge', knowledge, 'knowledge'),
                 engine.Section('screen', screen, 'screen'),
                 engine.Section('repo', repo, 'repo')]

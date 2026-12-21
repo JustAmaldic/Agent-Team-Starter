@@ -78,8 +78,11 @@ def stale_records(records, existing, max_age_days=None, now=None):
     return out
 
 
-def _is_safety_line(line: str) -> bool:
-    return bool(re.match(r'\s*- \[(rule|decision)\]', line) and knowledge_select.SAFETY.search(line))
+def _is_pinned_learning(line: str) -> bool:
+    """Every [rule] learning, and decisions that carry a safety keyword (knowledge_select.SAFETY)."""
+    if re.match(r'\s*- \[rule\]', line):
+        return True
+    return bool(re.match(r'\s*- \[decision\]', line) and knowledge_select.SAFETY.search(line))
 
 
 class _Unit:
@@ -116,7 +119,7 @@ def _units(section: Section, words, existing, stats):
         if not line.strip():
             continue
         pinned = section.pinned or number < section.pin_lines or (
-            section.kind in ('knowledge', 'decisions') and _is_safety_line(line))
+            section.kind in ('knowledge', 'decisions') and _is_pinned_learning(line))
         unit = _Unit(section.name, number, line, pinned, first)
         first = False
         units.append(unit)

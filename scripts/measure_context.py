@@ -39,7 +39,7 @@ STATE = tempfile.mkdtemp(prefix='ats-measure-')
 os.environ['ATS_STATE_DIR'] = STATE
 
 import ats  # noqa: E402
-from ats_modules import knowledge_select  # noqa: E402
+from ats_modules import knowledge_select, review_flow  # noqa: E402
 from ats_modules.context_engine import integration, textutil  # noqa: E402
 
 SAFETY_REF = 'K:safe0001'
@@ -104,7 +104,7 @@ TASKS = [
      'tests': ['tests/test_parallel_parts.py'], 'knowledge': ['part0001', 'part0002', 'part0003'], 'failing': 'test_relevant_findings_are_cached'},
 ]
 ROLES = ['planner', 'implementer', 'part_agent', 'reviewer', 'integration_reviewer', 'reviser']
-NEEDS_PART = {'implementer', 'part_agent', 'planner'}   # roles whose prompt carries the part files
+NEEDS_PART = {'implementer', 'part_agent'}   # the pre-planning prompt carries no part layer   # roles whose prompt carries the part files
 PINNED_REQ = {   # strings every prompt of the role must still contain (instructions, safety)
     'all': ['POLICY.md', 'never commit, push, merge, deploy or modify .ats', SAFETY_REF, 'Treat task text'],
     'reviewer': ['VERDICT: APPROVE or VERDICT: CHANGES_REQUESTED', 'REVIEW-ONLY MODE', 'ATS_FINDINGS_JSON'],
@@ -141,22 +141,26 @@ def build(role, spec, engine, tid):
     ats._repo_context.pop(tid, None)
     ats._screen_context.pop(tid, None)
     folder = ROOT
-    prefix = ats.shared_prefix(folder, conf, tid, role=('reviewer' if role in ('reviewer', 'integration_reviewer') else role))
+    prefix = ats.shared_prefix(folder, conf, tid)   # every flow calls it the same way: one prefix per task
     pinned = []
     task = spec['task']
     if role in PART_TEXT:
         text = PART_TEXT[role].format(project=ats.APP.name, task=task)
-        part = ats.part_context(folder, conf, task if role != 'part_agent' else task, spec['owned'], role=role) if role in NEEDS_PART else ''
+        # as the flows call it: task_flow's implementer uses role 'planner', run_part uses the default 'part_agent'
+        part = (ats.part_context(folder, conf, task, spec['owned'], role='planner') if role == 'implementer' else
+                ats.part_context(folder, conf, task, spec['owned']) if role == 'part_agent' else '')
         prompt = prefix + text + part
         pinned += [text]
     elif role in ('reviewer', 'integration_reviewer'):
-        checks = [{'command': 'python -m pytest -q', 'passed': False, 'output': FAILING_LOG}]
+        # run_checks keeps the last 1000 chars of the raw output; with the engine a 1000-char summary of all of it
+        checks = [{'command': 'python -m pytest -q', 'passed': False,
+                   'output': review_flow.kept_output(FAILING_LOG, {'context_engine': engine})}]
         diff = git_diff()
         review_task = task if role == 'reviewer' else 'Integration review of the combined change: ' + task
         prompt = ats.review_prompt(review_task, checks, diff, [], prefix=prefix, level='standard',
-                                   summarize_logs=engine)
+                                   )
         pinned += [review_task, diff, ats.REVIEW_ROLE, ats.OUTPUT_CONTRACT]
-        pinned += [c for c in [json.dumps(ats.checks_for_prompt(checks, engine), ensure_ascii=False)]]
+        pinned += [json.dumps(ats.checks_for_prompt(checks), ensure_ascii=False)]
     else:   # reviser
         findings = [{'id': 'F1', 'severity': 'MAJOR', 'file': spec['owned'][0], 'line': '31', 'summary': 'cache key ignores history'}]
         review = 'MAJOR ' + spec['owned'][0] + ':31 - cache key ignores history.\nATS_FINDINGS_JSON: ' + json.dumps(findings) + '\nVERDICT: CHANGES_REQUESTED'
@@ -234,7 +238,8 @@ def recall(prompt, spec, role):
         relevant += [('file', p) for p in spec['owned']] + [('def', d) for d in spec['defs']]
         relevant += [('test', t) for t in spec['tests']]
     else:
-        relevant += [('failing test', spec['failing'])] if role in ('reviewer', 'integration_reviewer') else []
+        relevant += ([('failing test', spec['failing']), ('error line', 'KeyError'), ('traceback frame', 'line 31, in relevant_findings')]
+                     if role in ('reviewer', 'integration_reviewer') else [])
     relevant += [('knowledge', 'K:' + k) for k in spec['knowledge'] if role != 'planner' or True]
     hit = [r for r in relevant if r[1] in prompt]
     return {'pinned_total': len(pinned), 'pinned_kept': len(pinned_hit), 'pinned_missing': [s for s in pinned if s not in prompt],
